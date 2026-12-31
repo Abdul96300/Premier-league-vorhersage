@@ -11,15 +11,28 @@ aufzurufen.
 
 ## Funktionsweise
 
-Aus den Toren einer ganzen Saison schätzt das Modell für jedes Team eine
-**Angriffsstärke** und eine **Abwehrstärke**, jeweils relativ zum
-Liga-Durchschnitt. Daraus ergeben sich die erwarteten Tore eines Spiels. Die
-Poisson-Verteilung rechnet diese erwarteten Tore dann in eine
-Wahrscheinlichkeit für jedes mögliche Ergebnis um.
+Aus den Toren der Vorsaison und der bisherigen Spiele der laufenden Saison
+schätzt das Modell für jedes Team eine **Angriffsstärke** und eine
+**Abwehrstärke**, jeweils relativ zum Liga-Durchschnitt. Daraus ergeben sich
+die erwarteten Tore eines Spiels. Die Poisson-Verteilung rechnet diese
+erwarteten Tore dann in eine Wahrscheinlichkeit für jedes mögliche Ergebnis um.
+
+Aufsteiger haben am Saisonanfang kaum Spiele in den Daten. Ihre Stärke wird
+deshalb mit dem Durchschnitt der Absteiger gemischt, genau wie im
+[Backtest über mehrere Saisons](#backtest-über-mehrere-saisons).
 
 Ich habe **bewusst kein scikit-learn** oder ML-Framework benutzt. Tore sind
 Zähldaten, und die Poisson-Verteilung ist genau dafür gemacht. Außerdem
 kann ich so jede Zahl bis zur Formel zurückverfolgen und erklären.
+
+### Modellannahmen
+
+- **Keine Korrektur für die Gegnerstärke:** Ein Tor gegen den Tabellenletzten
+  zählt genauso viel wie eines gegen den Meister.
+- **Eine gemeinsame Stärke für Heim und Auswärts:** Der Heimvorteil steckt nur
+  im Liga-Durchschnitt und ist damit für alle Teams gleich groß.
+- **Tore beider Teams sind unabhängig:** Wie viele Tore ein Team schießt,
+  beeinflusst im Modell nicht, wie viele das andere schießt.
 
 ## Tech-Stack
 
@@ -29,12 +42,19 @@ kann ich so jede Zahl bis zur Formel zurückverfolgen und erklären.
 - **Jinja-Templates** mit handgeschriebenem CSS, ohne Tailwind oder Bootstrap
 
 Die Logik in `model.py` ist von der Web-Schicht in `app.py` getrennt. Das
-Modell weiß nichts von Flask und lässt sich allein testen.
+Modell weiß nichts von Flask und lässt sich allein testen. Dazwischen baut
+`app_modell.py` aus den Daten der laufenden Saison das Modell für die App.
 
 ## Daten
 
-Saison 2023/24, als CSV von [football-data.co.uk](https://www.football-data.co.uk/).
-Die Daten sind öffentlich, ein API-Key ist nicht nötig.
+Alle Daten kommen als CSV von
+[football-data.co.uk](https://www.football-data.co.uk/). Sie sind öffentlich,
+ein API-Key ist nicht nötig.
+
+- **App:** Vorsaison 2025/26 und laufende Saison 2026/27. Den Datenstand zeigt
+  die App unten auf der Seite an.
+- **Erster Backtest (`evaluate.py`):** weiterhin die Saison 2023/24.
+- **Backtest über mehrere Saisons und Zeitgewichtung:** 2021/22 bis 2025/26.
 
 ## Lokal starten
 
@@ -46,6 +66,21 @@ python3 app.py
 ```
 
 Dann im Browser öffnen: http://localhost:5000
+
+Neue Ergebnisse der laufenden Saison laden:
+
+```bash
+python3 lade_daten.py --aktuell
+```
+
+Das lädt nur die Saison 2026/27 neu. Die alten Saisons bleiben unberührt, damit
+sich die Backtest-Ergebnisse nicht ändern. Ohne `--aktuell` werden alle Saisons
+geladen. Danach die App neu starten, weil sie die Daten nur beim Start einliest.
+Am Saisonanfang startet sie erst, wenn alle 20 Teams mindestens ein Spiel in
+den Daten haben.
+
+Der Debug-Modus ist normalerweise aus. Für die Entwicklung:
+`FLASK_DEBUG=1 python3 app.py`
 
 ## Bekannte Eigenschaft
 
@@ -66,8 +101,8 @@ Buchmachers Pinnacle (ohne Marge).
 |---|---:|---:|---:|
 | Basislinie | 45,8 % | 1,070 | 0,646 |
 | Poisson-Modell | 56,2 % | 0,917 | 0,540 |
-| Buchmacher (Pinnacle) | 61,5 % | 0,879 | 0,512 | 
 | Poisson-Modell (Walk-Forward) | 56,8 % | 0,914 | 0,537 |
+| Buchmacher (Pinnacle) | 61,5 % | 0,879 | 0,512 |
 
 Zusätzlich gibt es eine Walk-Forward-Variante: Vor jedem Spieltag werden die
 Stärken aus allen bis dahin gespielten Spielen neu berechnet, so wie man es in
@@ -77,12 +112,14 @@ von 192 Spielen). Der Abstand zum Buchmacher liegt also kaum an veralteten
 Stärken, sondern eher daran, dass das Modell nur Tore kennt.
 
 Das Poisson-Modell schlägt die Basislinie deutlich, liegt aber messbar hinter
-dem Buchmacher. Das ist erwartbar: Pinnacle berücksichtigt Verletzungen,
-Aufstellungen und aktuelle Form, mein Modell nur die Tore der Hinrunde.
+dem Buchmacher. Das ist erwartbar: Pinnacle berücksichtigt zum Beispiel
+Verletzungen und aktuelle Form, mein Modell nur die Tore.
 
 Einschränkungen: nur eine Saison und 192 Testspiele, alle Spiele zählen gleich
 stark, egal wie lange sie zurückliegen, und keins der Modelle sagt je ein
 Unentschieden als wahrscheinlichsten Ausgang voraus.
+
+Reproduzieren: `python3 evaluate.py` (Ergebnis in `results/backtest.md`).
 
 ## Backtest über mehrere Saisons
 
@@ -115,7 +152,7 @@ mehr angepasst.
 | Modell (970 Spiele) | Accuracy | Log-Loss | Brier-Score |
 |---|---:|---:|---:|
 | Basislinie | 43,8 % | 1,069 | 0,647 |
-| Poisson, Fenster A | 53,2 % | 0,972 | 0,579 |
+| Poisson, Fenster A | 53,2 % | 0,972 | 0,578 |
 | Poisson, Fenster B | 53,0 % | 0,972 | 0,579 |
 | Buchmacher (Pinnacle) | 55,6 % | 0,950 | 0,563 |
 
@@ -123,22 +160,21 @@ Log-Loss pro Saison:
 
 | Saison | Spiele | Basislinie | Fenster A | Fenster B | Pinnacle |
 |---|---:|---:|---:|---:|---:|
-| 2023/24 | 380 | 1,055 | 0,942 | 0,926 | 0,909 |
+| 2023/24 | 380 | 1,055 | 0,941 | 0,925 | 0,909 |
 | 2024/25 | 380 | 1,082 | 0,975 | 1,002 | 0,970 |
 | 2025/26 | 210 | 1,072 | 1,022 | 1,001 | 0,989 |
 
 **Ergebnis:** Beide Fenster schlagen die Basislinie in jeder Saison. Mehr
 Geschichte (B) hilft im Mittel weder, noch schadet sie: Der Unterschied im
-Log-Loss beträgt −0,0003 ± 0,0112, und der bessere Wert wechselt von Saison zu
-Saison. Hinter Pinnacle liegt das Modell dagegen messbar zurück: +0,0218 ±
-0,0132 im Log-Loss (Mittelwert der Differenzen pro Spiel ± 1,96
-Standardfehler, eine grobe Faustregel und kein formaler Test). In keinem
-Testspiel gibt ein Modell dem echten Ausgang weniger als 1 %.
+Log-Loss (A minus B) beträgt −0,0002 ± 0,0112, und der bessere Wert wechselt von
+Saison zu Saison. Hinter Pinnacle liegen dagegen beide Fenster messbar zurück: A um
++0,0217 ± 0,0132 und B um +0,0219 ± 0,0118 im Log-Loss (Mittelwert der
+Differenzen pro Spiel ± 1,96 Standardfehler, eine grobe Faustregel und kein
+formaler Test). In keinem Testspiel gibt ein Modell dem echten Ausgang weniger
+als 1 %.
 
-Reproduzieren: `python3 lade_daten.py` und danach `python3 backtest_saisons.py`
-(Ergebnis in `results/backtest_saisons.md`).
-
-Reproduzieren: `python3 evaluate.py` (Ergebnis in `results/backtest.md`).
+Reproduzieren: `python3 backtest_saisons.py` (Ergebnis in
+`results/backtest_saisons.md`). Die Daten liegen schon im Repo.
 
 ## Zeitgewichtung: Sollen neuere Spiele stärker zählen?
 
@@ -151,17 +187,17 @@ und 2025/26 getestet.
 | Modell (590 Spiele) | Accuracy | Log-Loss | Brier-Score |
 |---|---:|---:|---:|
 | Basislinie | 42,4 % | 1,079 | 0,653 |
-| Poisson, Fenster A | 52,0 % | 0,991 | 0,593 |
+| Poisson, Fenster A | 52,0 % | 0,992 | 0,594 |
 | Poisson, Fenster B | 50,0 % | 1,002 | 0,600 |
 | Poisson, zeitgewichtet (H = 540) | 51,2 % | 0,991 | 0,593 |
 | Buchmacher (Pinnacle) | 53,4 % | 0,977 | 0,583 |
 
 **Ergebnis:** Die Zeitgewichtung ist auf den Testsaisons besser als Fenster B
-(−0,0107 ± 0,0061 im Log-Loss), aber nicht besser als das einfachere Fenster A
-(−0,0001 ± 0,0092). Hinter Pinnacle bleibt sie zurück (+0,0143 ± 0,0136).
-Gewählt wurde außerdem der größte getestete Wert für H, also die schwächste
+(−0,0107 ± 0,0061 im Log-Loss), aber nicht messbar besser als das einfachere
+Fenster A (−0,0003 ± 0,0092). Hinter Pinnacle bleibt sie zurück (+0,0143 ±
+0,0136). Gewählt wurde außerdem der größte getestete Wert für H, also die schwächste
 Gewichtung. Dem Modell fehlen vermutlich eher Informationen jenseits der Tore
 als eine bessere Gewichtung.
 
-Reproduzieren: `python3 lade_daten.py` und danach `python3 zeitgewichtung.py`
-(Ergebnis in `results/zeitgewichtung.md`).
+Reproduzieren: `python3 zeitgewichtung.py` (Ergebnis in
+`results/zeitgewichtung.md`).
