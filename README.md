@@ -41,6 +41,7 @@ logistische Regression besser wäre, habe ich
 - **Python 3**
 - **Flask** für Server und Routing
 - **pandas** und **numpy** für die Daten
+- **requests** und **python-dotenv** für die optionale Anfrage an KI:connect.nrw
 - **scikit-learn** nur für einen Modellvergleich, die App braucht es nicht
 - **Jinja-Templates** mit handgeschriebenem CSS, ohne Tailwind oder Bootstrap
 - **pytest** für die Tests
@@ -57,6 +58,8 @@ logistische Regression besser wäre, habe ich
 | `lade_daten.py` | lädt die Daten herunter |
 | `evaluate.py`, `backtest_saisons.py`, `zeitgewichtung.py` | die drei Backtests |
 | `ml_modell.py` | vergleicht eine logistische Regression mit dem Poisson-Modell |
+| `llm.py` | erkennt aus einer Frage die beiden Teams (optional) |
+| `pruefe_fragen.py` | misst, wie oft die Teams richtig erkannt werden |
 | `tests/` | automatische Tests |
 
 Das Modell weiß nichts von Flask und lässt sich allein testen. App und Backtests
@@ -102,6 +105,34 @@ ein Spiel in den Daten haben.
 Der Debug-Modus ist normalerweise aus. Für die Entwicklung:
 `FLASK_DEBUG=1 python3 app.py`
 
+## Fragen in eigenen Worten (optional)
+
+Statt zwei Teams auszuwählen, kann man auch eine Frage stellen, zum Beispiel
+„Wer gewinnt Arsenal gegen Chelsea?“. Ein Sprachmodell (LLM) erkennt daraus nur
+das Heim- und das Auswärtsteam. Die Vorhersage rechnet weiterhin allein das
+Poisson-Modell, vom LLM kommen keine Zahlen und keine Texte. Auf der
+Ergebnisseite steht, wie die Frage verstanden wurde.
+
+Dafür braucht man einen API-Key von [KI:connect.nrw](https://chat.kiconnect.nrw).
+Ohne Key fehlt nur das Fragefeld, alles andere funktioniert genauso.
+
+```bash
+cp -n .env.example .env
+```
+
+Danach in `.env` den Key bei `LLM_API_KEY=` eintragen und die App neu starten.
+`.env` steht in `.gitignore` und darf nie ins Repo.
+
+**Datenschutz:** Die eingegebene Frage wird an KI:connect.nrw geschickt. Bitte
+keine persönlichen Daten eingeben. Die App selbst speichert die Fragen nicht.
+
+Wie oft die richtigen Teams erkannt werden, misst `python3 pruefe_fragen.py` mit
+20 festen Fragen. Gemessen wird das LLM zusammen mit der Prüfung seiner Antwort
+gegen die Teamliste, so wie es auch in der App läuft. Beim Lauf am 31.12.2026 mit
+`openai-gpt-oss-120b` waren alle 20 richtig (Ergebnis in `results/llm_fragen.md`).
+Das ist eine kleine Stichprobe, einzelne Fragen können trotzdem falsch verstanden
+werden.
+
 ## Tests
 
 ```bash
@@ -111,7 +142,8 @@ pytest
 
 Die Tests rechnen kleine, von Hand nachrechenbare Beispiele durch und
 kontrollieren unter anderem, dass kein Backtest Spiele aus der Zukunft benutzt.
-Sie laden nichts herunter und ändern nichts in `data/` oder `results/`.
+Sie laden nichts herunter, fragen kein LLM und ändern nichts in `data/` oder
+`results/`.
 
 ## Bekannte Eigenschaft
 
