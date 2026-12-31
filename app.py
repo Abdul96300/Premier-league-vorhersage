@@ -9,7 +9,7 @@ from flask import Flask, render_template, request
 
 import model
 from app_modell import AKTUELLE_SAISON, VORSAISON, baue_app_modell
-from backtest_saisons import saison_name
+from daten import saison_name
 
 # 1. Die Flask-Anwendung erzeugen.
 #    __name__ sagt Flask, wo es startet (in welcher Datei). Das braucht Flask

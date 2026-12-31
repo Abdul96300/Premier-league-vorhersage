@@ -25,45 +25,37 @@
 #
 # Warum eine eigene Datei? backtest_saisons.py beantwortet eine andere Frage
 # (welches Fenster?) und soll dieselbe Ausgabe behalten. Hier wird nur
-# importiert, was dort und in evaluate.py schon existiert.
+# importiert, was es schon gibt.
 #
-# Start im Projektordner:  python3 zeitgewichtung.py
+# Start:  python3 zeitgewichtung.py
 
 import os
+from pathlib import Path
 
 import numpy as np
 
 import model
 from backtest_saisons import (
+    BACKTEST_SAISONS,
     BASISLINIE,
     PINNACLE,
     POISSON_A,
     POISSON_B,
-    SAISONS,
-    SHRINKAGE_K,
-    auf_und_absteiger,
-    berechne_staerken_gewichtet,
     drucke_tabelle,
-    ergaenze_aufsteiger,
     hat_quoten,
-    lade_alle_saisons,
     markdown_tabelle,
     nur_spiele_mit_quoten,
-    saison_name,
     tabellenzeilen,
     trainingsspiele,
     unsicherheits_text,
     walk_forward_saison,
 )
-from evaluate import (
-    differenz_mit_unsicherheit,
-    ins_modellformat,
-    log_loss,
-    poisson_fuer_spiele,
-    tatsaechliche_ausgaenge,
-)
+from daten import auf_und_absteiger, ins_modellformat, lade_saisons, saison_name
+from evaluate import poisson_fuer_spiele, tatsaechliche_ausgaenge
+from kennzahlen import differenz_mit_unsicherheit, log_loss
 
-ERGEBNIS_PFAD = "results/zeitgewichtung.md"
+# Relativ zu dieser Datei, damit das Skript von ueberall aus startet.
+ERGEBNIS_PFAD = Path(__file__).resolve().parent / "results" / "zeitgewichtung.md"
 
 # Kandidaten in Tagen, VOR dem ersten Lauf festgelegt: von etwa zwei Monaten
 # (fast nur aktuelle Form) bis anderthalb Jahre (fast wie Fenster B).
@@ -74,7 +66,7 @@ TESTSAISONS = ["2425", "2526"]
 
 
 # ---------------------------------------------------------------------------
-# 1. Gewichte und Pflicht-Check
+# 1. Gewichte
 # ---------------------------------------------------------------------------
 
 def berechne_gewichte(training, datum, halbwertszeit):
@@ -91,32 +83,6 @@ def berechne_gewichte(training, datum, halbwertszeit):
     assert tage_her.min() >= 1, f"Datenleck am {datum:%d.%m.%Y}!"
 
     return 0.5 ** (tage_her / halbwertszeit)
-
-
-def pruefe_gewichtete_staerken(alle_spiele):
-    """
-    Pflicht-Check beim Start: Mit allen Gewichten = 1 muss die gewichtete
-    Funktion EXAKT dasselbe liefern wie model.berechne_staerken().
-
-    Warum? berechne_staerken_gewichtet() rechnet model.py mit anderem Code nach.
-    Steckte dort ein Fehler, saehe er in der Tabelle wie ein Effekt der
-    Zeitgewichtung aus. Geprueft wird mit unterschiedlich viel Vorgeschichte
-    (1 Saison, 2 Saisons, ... alle).
-    """
-    for anzahl in range(1, len(SAISONS) + 1):
-        spiele = alle_spiele[alle_spiele["saison"].isin(SAISONS[:anzahl])]
-        spiele = ins_modellformat(spiele)
-
-        # Gleiche Zeilennummern wie die Spiele, ueberall der Wert 1.0.
-        gewichte_eins = spiele["heimtore"] * 0 + 1.0
-
-        gewichtet = berechne_staerken_gewichtet(spiele, gewichte_eins)
-        original = model.berechne_staerken(spiele)
-        # == vergleicht die kompletten Dictionaries, also jeden einzelnen Wert.
-        assert gewichtet == original, f"Abweichung von model.py bei {anzahl} Saison(s)"
-
-    print(f"Pflicht-Check: Gewichte = 1 liefert exakt model.berechne_staerken() "
-          f"({len(SAISONS)} Datenstaende geprueft).")
 
 
 # ---------------------------------------------------------------------------
@@ -143,12 +109,12 @@ def zeitgewichtete_vorhersagen(alle_spiele, saison, halbwertszeit):
 
         # Pro Datum neu: Mit jedem Tag werden alle alten Spiele etwas leichter.
         gewichte = berechne_gewichte(training, datum, halbwertszeit)
-        modell_heute = berechne_staerken_gewichtet(ins_modellformat(training), gewichte)
+        modell_heute = model.berechne_staerken(ins_modellformat(training), gewichte)
 
         # Shrinkage wie bisher (K = 10), aber n ist die Summe der Gewichte.
-        # Begruendung steht in ergaenze_aufsteiger().
-        ergaenze_aufsteiger(modell_heute, training, aufsteiger, absteiger,
-                            spiele_heute, gewichte)
+        # Begruendung steht in model.ergaenze_aufsteiger().
+        model.ergaenze_aufsteiger(modell_heute, training, aufsteiger, absteiger,
+                                  spiele_heute, gewichte)
 
         zeilen.extend(poisson_fuer_spiele(modell_heute, spiele_heute))
         vorhergesagte_spiele.extend(spiele_heute.index)
@@ -175,7 +141,7 @@ def waehle_halbwertszeit(alle_spiele):
     Wahl nicht beeinflussen, ist damit nicht nur eine Absicht, sondern gar nicht
     anders moeglich: Diese Funktion bekommt sie nie zu sehen.
     """
-    bis_validierung = SAISONS[:SAISONS.index(VALIDIERUNGSSAISON) + 1]
+    bis_validierung = BACKTEST_SAISONS[:BACKTEST_SAISONS.index(VALIDIERUNGSSAISON) + 1]
     sichtbar = alle_spiele[alle_spiele["saison"].isin(bis_validierung)]
     assert not sichtbar["saison"].isin(TESTSAISONS).any(), "Testsaison in der Validierung!"
 
@@ -211,7 +177,7 @@ def schreibe_markdown(pfad, bestes_h, validierung_zeilen, zeilen, unsicherheit_t
               "Ein Spiel, das H Tage zurueckliegt, zaehlt halb so viel. Benutzt werden alle "
               "Spiele ab 2021/22 strikt vor dem Vorhersagedatum (Walk-Forward).")
     md.append("")
-    md.append(f"Aufsteiger: Shrinkage mit k = {SHRINKAGE_K} wie in `backtest_saisons.py`, "
+    md.append(f"Aufsteiger: Shrinkage mit k = {model.SHRINKAGE_K} wie in `backtest_saisons.py`, "
               "aber n ist die Summe der Gewichte des Teams statt der Anzahl Spiele.")
     md.append("")
     md.append(f"## 1. Auswahl von H (nur {saison_name(VALIDIERUNGSSAISON)}, Log-Loss)")
@@ -253,9 +219,7 @@ def schreibe_markdown(pfad, bestes_h, validierung_zeilen, zeilen, unsicherheit_t
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    alle_spiele, _ = lade_alle_saisons()
-    pruefe_gewichtete_staerken(alle_spiele)
-    print()
+    alle_spiele, _ = lade_saisons(BACKTEST_SAISONS)
 
     # --- Schritt 1: H auswaehlen. Ab hier steht es fest. ---
     bestes_h, validierung = waehle_halbwertszeit(alle_spiele)

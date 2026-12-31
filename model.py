@@ -4,64 +4,74 @@
 
 import math
 
+import numpy as np
 import pandas as pd
 
-
-def lade_spiele(pfad):
-    """
-    Liest die Saison-CSV ein und gibt eine Tabelle (DataFrame) zurueck,
-    die nur die vier Spalten enthaelt, die wir wirklich brauchen.
-
-    pfad: Dateipfad zur CSV, z.B. "data/E0.csv"
-    """
-
-    # Die komplette CSV einlesen. Sie hat ueber 100 Spalten -
-    # die meisten (Wettquoten, Karten, ...) interessieren uns nicht.
-    alle_daten = pd.read_csv(pfad)
-
-    # Wir behalten nur die vier relevanten Spalten:
-    #   HomeTeam = Heimteam
-    #   AwayTeam = Auswaertsteam
-    #   FTHG     = Full Time Home Goals (Endstand Heimtore)
-    #   FTAG     = Full Time Away Goals (Endstand Auswaertstore)
-    spiele = alle_daten[["HomeTeam", "AwayTeam", "FTHG", "FTAG"]]
-
-    # Wir benennen die Spalten in verstaendliche deutsche Namen um.
-    # Ab jetzt heisst die Spalte z.B. "heimtore" statt "FTHG".
-    spiele = spiele.rename(columns={
-        "HomeTeam": "heim",
-        "AwayTeam": "auswaerts",
-        "FTHG": "heimtore",
-        "FTAG": "auswaertstore",
-    })
-
-    return spiele
+# Gewicht des Ersatzwerts beim Shrinkage fuer Aufsteiger (siehe
+# ergaenze_aufsteiger). Der Ersatzwert zaehlt wie K zusaetzliche "virtuelle"
+# Spiele: Nach 10 eigenen Spielen zaehlen eigene Daten und Ersatzwert je zur
+# Haelfte. Der Wert wurde VOR dem Auswerten festgelegt und wird danach nicht
+# mehr angepasst. Wuerde man K so lange veraendern, bis die Tabelle gut
+# aussieht, haette man es unbemerkt an die Testdaten angepasst - genau die Art
+# Datenleck, die der Backtest verhindern soll.
+SHRINKAGE_K = 10
 
 
-def berechne_staerken(spiele):
+def berechne_staerken(spiele, gewichte=None):
     """
     Berechnet aus den Spieldaten:
       - den Liga-Durchschnitt der Heim- und der Auswaertstore
       - pro Team eine Angriffs- und eine Abwehrstaerke
 
+    spiele:   Tabelle im Modellformat (heim, auswaerts, heimtore, auswaertstore),
+              siehe daten.ins_modellformat()
+    gewichte: eine Zahl pro Spiel, gleiche Reihenfolge und Zeilennummern.
+              Ohne Gewichte zaehlt jedes Spiel 1. Nur zeitgewichtung.py
+              uebergibt welche, die App und die anderen Backtests nicht.
+
+    Die Idee der Gewichte: Ein Durchschnitt ist "Summe der Tore / Anzahl der
+    Spiele". Daraus wird
+        Summe von (Gewicht * Tore) / Summe der Gewichte.
+    Ein Spiel mit Gewicht 0.5 zaehlt also wie ein halbes Spiel - im Zaehler UND
+    im Nenner. Nur die Tore zu gewichten waere falsch: Dann haette ein Team mit
+    vielen alten Spielen scheinbar weniger Tore geschossen.
+
+    Warum auch die Liga-Durchschnitte? Eine Staerke ist das Verhaeltnis von
+    Team-Schnitt zu Liga-Schnitt. Beide muessen sich auf denselben Zeitraum
+    beziehen. Fallen in der Liga insgesamt mehr Tore als frueher, saehe sonst
+    jedes Team mit aktuellen Spielen wie ein starker Angriff aus.
+
     Gibt alles gebuendelt in einem Dictionary zurueck, damit die
     Vorhersage-Funktion spaeter alles aus einer Hand bekommt.
     """
+    # Warum abbrechen? Ein Spiel ohne Tore wuerde als gespielt mitzaehlen, ohne dass
+    # Tore dazukommen, und alle Durchschnitte waeren unbemerkt zu niedrig.
+    if spiele[["heimtore", "auswaertstore"]].isna().any(axis=None):
+        raise ValueError("Es gibt Spiele ohne Ergebnis. Bitte vorher herausfiltern.")
+
+    # Warum Gewicht 1 statt eines eigenen Rechenwegs ohne Gewichte? Zwei
+    # Rechenwege koennten auseinanderlaufen, und der Unterschied saehe im
+    # Backtest wie ein Effekt der Zeitgewichtung aus.
+    if gewichte is None:
+        gewichte = pd.Series(1.0, index=spiele.index)
+
+    # Gewichtete Tore einmal ausrechnen, danach werden sie nur noch summiert.
+    heimtore = spiele["heimtore"] * gewichte
+    auswaertstore = spiele["auswaertstore"] * gewichte
+    summe_gewichte = gewichte.sum()      # ohne Gewichte: die Anzahl der Spiele
 
     # --- 1. Liga-Durchschnitte (Heim und Auswaerts getrennt) ---
-    # mean() rechnet den Durchschnitt einer Spalte aus.
     # liga_heim_schnitt = "Was schiesst ein durchschnittliches Heimteam?"
-    liga_heim_schnitt = spiele["heimtore"].mean()
+    liga_heim_schnitt = heimtore.sum() / summe_gewichte
     # liga_auswaerts_schnitt = "Was schiesst ein durchschnittliches Auswaertsteam?"
-    liga_auswaerts_schnitt = spiele["auswaertstore"].mean()
+    liga_auswaerts_schnitt = auswaertstore.sum() / summe_gewichte
 
     # Fuer die EINE Angriffs-/Abwehrstaerke pro Team brauchen wir einen
     # gemeinsamen Vergleichswert: die durchschnittlichen Tore PRO TEAM PRO SPIEL.
     # Insgesamt fallen (Heimtore + Auswaertstore) Tore, verteilt auf
     # 2 Teams pro Spiel -> deshalb durch (2 * Anzahl Spiele) teilen.
-    anzahl_spiele = len(spiele)
-    alle_tore = spiele["heimtore"].sum() + spiele["auswaertstore"].sum()
-    liga_schnitt_pro_team = alle_tore / (2 * anzahl_spiele)
+    alle_tore = heimtore.sum() + auswaertstore.sum()
+    liga_schnitt_pro_team = alle_tore / (2 * summe_gewichte)
 
     # --- 2. Angriffs- und Abwehrstaerke pro Team ---
     # Wir sammeln die Ergebnisse in einem Dictionary:
@@ -75,18 +85,19 @@ def berechne_staerken(spiele):
     teams = sorted(set(spiele["heim"]) | set(spiele["auswaerts"]))
 
     for team in teams:
-        # Alle Heimspiele und alle Auswaertsspiele dieses Teams herausfiltern.
-        heimspiele = spiele[spiele["heim"] == team]
-        auswaertsspiele = spiele[spiele["auswaerts"] == team]
+        # True/False pro Spiel: War das Team Heim- bzw. Auswaertsteam?
+        ist_heim = spiele["heim"] == team
+        ist_auswaerts = spiele["auswaerts"] == team
 
         # Geschossene Tore = zuhause geschossen + auswaerts geschossen.
-        geschossen = heimspiele["heimtore"].sum() + auswaertsspiele["auswaertstore"].sum()
+        geschossen = heimtore[ist_heim].sum() + auswaertstore[ist_auswaerts].sum()
         # Kassierte Tore = zuhause kassiert (das sind die Auswaertstore des Gegners)
         #                  + auswaerts kassiert (die Heimtore des Gegners).
-        kassiert = heimspiele["auswaertstore"].sum() + auswaertsspiele["heimtore"].sum()
+        kassiert = auswaertstore[ist_heim].sum() + heimtore[ist_auswaerts].sum()
 
         # Wie viele Spiele hat das Team insgesamt bestritten? (38 pro voller Saison)
-        gespielt = len(heimspiele) + len(auswaertsspiele)
+        # Mit Gewichten ist das die Summe der Gewichte dieser Spiele.
+        gespielt = gewichte[ist_heim].sum() + gewichte[ist_auswaerts].sum()
 
         # Durchschnitt pro Spiel fuer dieses Team.
         schnitt_geschossen = geschossen / gespielt
@@ -108,6 +119,108 @@ def berechne_staerken(spiele):
     }
 
 
+def anzahl_spiele_im_training(training, team, gewichte=None):
+    """
+    Wie viele Spiele (heim und auswaerts) hat ein Team im Trainingsfenster?
+
+    Mit gewichte wird stattdessen die Summe der Gewichte dieser Spiele
+    zurueckgegeben: Zwei Spiele mit Gewicht 0.5 zaehlen wie eines.
+    """
+    spielt_mit = (training["HomeTeam"] == team) | (training["AwayTeam"] == team)
+    if gewichte is None:
+        return int(spielt_mit.sum())
+    return gewichte[spielt_mit].sum()
+
+
+def ergaenze_aufsteiger(modell_heute, training, aufsteiger, absteiger, spiele_heute,
+                        gewichte=None):
+    """
+    Passt die Staerken der Aufsteiger im Staerke-Dictionary an. Gibt zurueck,
+    wie oft ein Team ganz ohne eigene Staerke den reinen Ersatzwert bekam
+    (pro Team und Spiel).
+
+    Das Problem: Ein Aufsteiger hat am Saisonanfang im Training keine oder nur
+    sehr wenige Spiele - er hat ja in der zweiten Liga gespielt.
+      - Ganz ohne Spiel fehlt er im Dictionary, und model.vorhersage() wuerde
+        mit einem Fehler abbrechen.
+      - Nach EINEM Spiel ist seine Staerke reiner Zufall. Ein Spiel ohne
+        Gegentor ergibt Abwehrstaerke 0. Dann erwartet das Modell fuer den
+        Gegner 0 Tore und gibt dessen Sieg exakt 0 % - der erste Lauf von
+        backtest_saisons.py hatte genau solche Prognosen.
+
+    Der Ersatzwert: der Durchschnitt der drei Absteiger der Vorsaison, aus
+    demselben Trainingsmodell. Begruendung: Aufsteiger ersetzen die Absteiger
+    und sind meist ungefaehr so stark wie sie - deutlich schwaecher als der
+    Liga-Schnitt. Den Liga-Schnitt (Staerke 1.0) zu nehmen, wuerde Aufsteiger
+    systematisch ueberschaetzen.
+
+    Shrinkage ("Schrumpfen" in Richtung des Ersatzwerts): Statt hart von
+    Ersatzwert auf eigene Staerke umzuschalten, wird gleitend gemischt:
+
+        staerke = (n * eigene_staerke + K * ersatzwert) / (n + K)
+
+    n = Spiele des Teams im Trainingsfenster, K = SHRINKAGE_K = 10.
+    Das ist ein gewichteter Durchschnitt, der Ersatzwert zaehlt wie K Spiele:
+        n = 0  -> reiner Ersatzwert
+        n = 1  -> 1/11 eigene Staerke, 10/11 Ersatzwert
+        n = 10 -> je zur Haelfte
+        n = 38 -> etwa 80 % eigene Staerke
+    Je mehr eigene Spiele, desto mehr vertraut man den eigenen Daten. Eine
+    einzelne Ausnahme-Partie kann die Staerke so nicht mehr auf 0 druecken.
+
+    Das gilt nur fuer Aufsteiger der laufenden Saison (in der Vorsaison nicht
+    in der Liga), getrennt fuer Angriff und Abwehr. Alle anderen Teams haben
+    mindestens die volle Vorsaison im Training, bei ihnen ist das Problem
+    nicht vorhanden. In Fenster B kann ein Aufsteiger auch Spiele aus
+    frueheren Erstliga-Jahren haben (z.B. Leeds 2021-23); die zaehlen bei n mit.
+
+    Mit gewichte (nur bei der Zeitgewichtung) ist n die Summe der Gewichte statt
+    der Anzahl Spiele. Begruendung: n steht dafuer, wie viel man ueber das Team
+    WEISS. Leeds hat 2025 zwar 76 alte Spiele im Training, aber wenn die kaum noch
+    Gewicht haben, beruht die eigene Staerke in Wahrheit auf wenigen neuen
+    Spielen. Mit n = 76 wuerde man ihr trotzdem fast voll vertrauen, und der
+    Schutz gegen Zufallswerte am Saisonanfang waere ausgehebelt.
+
+    training und spiele_heute haben hier noch die Spaltennamen der CSV
+    (HomeTeam, AwayTeam), nicht die des Modellformats.
+    """
+    staerken = modell_heute["staerken"]
+
+    # Die Absteiger haben in der Vorsaison eine volle Saison gespielt und sind
+    # in beiden Fenstern im Training. Fehlen sie trotzdem, stimmt etwas nicht.
+    for team in absteiger:
+        assert team in staerken, f"Absteiger {team} fehlt im Trainingsmodell"
+
+    ersatzwert = {
+        "angriff": np.mean([staerken[team]["angriff"] for team in absteiger]),
+        "abwehr": np.mean([staerken[team]["abwehr"] for team in absteiger]),
+    }
+
+    # Shrinkage fuer Aufsteiger, die schon eine eigene Staerke haben.
+    for team in aufsteiger:
+        if team in staerken:
+            n = anzahl_spiele_im_training(training, team, gewichte)
+            for art in ["angriff", "abwehr"]:
+                eigene_staerke = staerken[team][art]
+                staerken[team][art] = ((n * eigene_staerke + SHRINKAGE_K * ersatzwert[art])
+                                       / (n + SHRINKAGE_K))
+
+    # Teams, die heute spielen, aber gar keine eigene Staerke haben, bekommen
+    # den reinen Ersatzwert - das entspricht der Formel mit n = 0.
+    # Kein Sonderfall ist ein Team, das bisher NUR auswaerts (oder nur zuhause)
+    # gespielt hat: berechne_staerken() bildet die Teamliste aus Heim- und
+    # Auswaertsteams. Es hat also schon eine eigene Staerke und wurde oben
+    # gemischt. Hier landen nur Teams ganz ohne Spiel im Training.
+    anzahl_ersetzt = 0
+    teams_heute = list(spiele_heute["HomeTeam"]) + list(spiele_heute["AwayTeam"])
+    for team in teams_heute:
+        if team not in staerken:
+            staerken[team] = dict(ersatzwert)   # dict(...) = eigene Kopie pro Team
+            anzahl_ersetzt += 1
+
+    return anzahl_ersetzt
+
+
 def poisson_wahrscheinlichkeit(k, lam):
     """
     Die Poisson-Formel: Wahrscheinlichkeit fuer GENAU k Tore,
@@ -124,7 +237,7 @@ def poisson_wahrscheinlichkeit(k, lam):
 def erwartete_tore(modell, heim, auswaerts):
     """
     Berechnet die erwarteten Tore beider Teams fuer ein Spiel.
-    Formel (aus Schritt 3):
+    Formel:
         erwartete Heimtore   = Angriff(Heim)   * Abwehr(Auswaerts) * Liga-Heim-Schnitt
         erwartete Auswaertst.= Angriff(Auswaerts) * Abwehr(Heim)   * Liga-Auswaerts-Schnitt
     """
@@ -196,10 +309,14 @@ def vorhersage(modell, heim, auswaerts, max_tore=10):
 
 # Dieser Block laeuft NUR, wenn man die Datei direkt startet
 # (also "python model.py"). Wenn Flask spaeter model.py importiert,
-# wird dieser Block NICHT ausgefuehrt. Praktisch zum Testen.
+# wird dieser Block NICHT ausgefuehrt. Praktisch zum Ausprobieren.
 if __name__ == "__main__":
-    spiele = lade_spiele("data/E0.csv")
-    modell = berechne_staerken(spiele)
+    # Warum erst hier importieren? Das Modell selbst soll nicht wissen, woher
+    # die Spiele kommen. Nur dieses Beispiel braucht echte Daten.
+    from daten import ins_modellformat, lade_saisons
+
+    spiele, _ = lade_saisons(["2324"])
+    modell = berechne_staerken(ins_modellformat(spiele))
 
     heim = "Man City"
     auswaerts = "Burnley"

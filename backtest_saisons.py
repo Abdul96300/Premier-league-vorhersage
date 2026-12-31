@@ -13,58 +13,51 @@
 #        A) "Aktuell + Vorsaison": nur laufende und vorige Saison
 #        B) "Alle bisherigen":     alle geladenen Spiele ab 2021/22
 #   2. Aufsteiger: Ihre Staerke wird mit einem Ersatzwert gemischt, solange
-#      sie im Training erst wenige Spiele haben (Shrinkage, siehe unten).
+#      sie im Training erst wenige Spiele haben (Shrinkage, siehe
+#      ergaenze_aufsteiger() in model.py).
 #   3. Die Spiele dieses Datums vorhersagen.
 # Zum Vergleich: Basislinie (Ergebnis-Haeufigkeiten) und Pinnacle-Quoten.
 #
 # Daten: football-data.co.uk, geladen mit lade_daten.py nach data/saisons/.
-# Diese Datei aendert nichts an evaluate.py, model.py oder app.py.
-# Start im Projektordner:  python3 backtest_saisons.py
+# Start:  python3 backtest_saisons.py
 
 import os
+from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 import model
-from evaluate import (
-    AUSGAENGE,
-    accuracy,
-    basislinie_vorhersagen,
-    brier_score,
-    buchmacher_vorhersagen,
-    differenz_mit_unsicherheit,
+from daten import (
+    auf_und_absteiger,
     ins_modellformat,
-    log_loss,
+    lade_saisons,
+    saison_name,
+    teams_der_saison,
+    vorsaison,
+)
+from evaluate import (
+    basislinie_vorhersagen,
+    buchmacher_vorhersagen,
     poisson_fuer_spiele,
     tatsaechliche_ausgaenge,
 )
+from kennzahlen import accuracy, brier_score, differenz_mit_unsicherheit, log_loss
 
-DATEN_ORDNER = "data/saisons"
-ERGEBNIS_PFAD = "results/backtest_saisons.md"
+# Relativ zu dieser Datei, damit das Skript von ueberall aus startet.
+ERGEBNIS_PFAD = Path(__file__).resolve().parent / "results" / "backtest_saisons.md"
 
-# Alle Saisons der Backtests in zeitlicher Reihenfolge. Die Reihenfolge ist
-# wichtig: Die "Vorsaison" einer Saison ist der Eintrag direkt davor.
-# Die laufende Saison aus lade_daten.py fehlt bewusst: Sonst wuerden sich die
-# Ergebnisse mit jedem neuen Spieltag aendern.
+# Alle Saisons der Backtests in zeitlicher Reihenfolge. Die laufende Saison aus
+# ALLE_SAISONS (lade_daten.py) fehlt bewusst: Sonst wuerden sich die Ergebnisse
+# mit jedem neuen Spieltag aendern.
 # 2019/20 und 2020/21 fehlen bewusst (Corona, kaum Heimvorteil - siehe
 # Begruendung in lade_daten.py).
-SAISONS = ["2122", "2223", "2324", "2425", "2526"]
+BACKTEST_SAISONS = ["2122", "2223", "2324", "2425", "2526"]
 
 # Diese Saisons werden vorhergesagt. 2021/22 und 2022/23 dienen nur als
 # Training, damit schon das erste Testspiel genug Vorgeschichte hat.
 TESTSAISONS = ["2324", "2425", "2526"]
 
 QUOTEN_SPALTEN = ["PSH", "PSD", "PSA"]
-
-# Gewicht des Ersatzwerts beim Shrinkage fuer Aufsteiger (siehe
-# ergaenze_aufsteiger). Der Ersatzwert zaehlt wie K zusaetzliche "virtuelle"
-# Spiele: Nach 10 eigenen Spielen zaehlen eigene Daten und Ersatzwert je zur
-# Haelfte. Der Wert wurde VOR dem Auswerten festgelegt und wird danach nicht
-# mehr angepasst. Wuerde man K so lange veraendern, bis die Tabelle gut
-# aussieht, haette man es unbemerkt an die Testdaten angepasst - genau die Art
-# Datenleck, die der Backtest verhindern soll.
-SHRINKAGE_K = 10
 
 # Namen der Modelle, wie sie in den Tabellen stehen. Als Konstanten, damit
 # Tippfehler sofort als Fehler auffallen statt als leere Tabellenzeile.
@@ -75,105 +68,8 @@ PINNACLE = "Buchmacher (Pinnacle)"
 MODELLE = [BASISLINIE, POISSON_A, POISSON_B, PINNACLE]
 
 
-def saison_name(saison):
-    """Macht aus dem Kurzformat "2324" die lesbare Form "2023/24"."""
-    return f"20{saison[:2]}/{saison[2:]}"
-
-
-def vorsaison(saison):
-    """
-    Gibt die Saison direkt vor der uebergebenen zurueck, z.B. "2324" -> "2223".
-
-    Fuer die erste Saison gibt es keine. Ohne den Abbruch kaeme SAISONS[-1]
-    heraus, und das ist in Python der LETZTE Eintrag: Als "Vorsaison" wuerde
-    unbemerkt eine Saison aus der Zukunft benutzt.
-    """
-    position = SAISONS.index(saison)
-    if position == 0:
-        raise ValueError(f"Vor {saison_name(saison)} ist keine Saison geladen.")
-    return SAISONS[position - 1]
-
-
 # ---------------------------------------------------------------------------
-# 1. Daten laden
-# ---------------------------------------------------------------------------
-
-def lies_datum(datumstexte):
-    """
-    Wandelt die Datumsspalte in echte Daten um und gibt zusaetzlich zurueck,
-    welches Format erkannt wurde.
-
-    Warum nicht einfach evaluate.lade_saison_mit_datum()? Die Funktion
-    erwartet fest eine vierstellige Jahreszahl (TT/MM/JJJJ). Aeltere Dateien
-    von football-data.co.uk benutzen teils eine zweistellige (TT/MM/JJ).
-    Deshalb wird hier zuerst das vierstellige Format probiert und nur, wenn
-    das scheitert, das zweistellige. Passt keins von beiden (oder sind die
-    Formate innerhalb einer Datei gemischt), bricht das Programm mit einem
-    Fehler ab, statt Daten falsch zu lesen.
-    """
-    try:
-        return pd.to_datetime(datumstexte, format="%d/%m/%Y"), "TT/MM/JJJJ"
-    except ValueError:
-        return pd.to_datetime(datumstexte, format="%d/%m/%y"), "TT/MM/JJ"
-
-
-def lade_alle_saisons():
-    """
-    Liest alle Saison-Dateien ein und haengt sie zu EINER Tabelle zusammen.
-    Jedes Spiel bekommt eine Spalte "saison" (z.B. "2324") und "datum".
-
-    Gibt die Tabelle und ein Dictionary mit dem erkannten Datumsformat pro
-    Saison zurueck (fuer den Datencheck).
-    """
-    teile = []
-    formate = {}
-
-    for saison in SAISONS:
-        spiele = pd.read_csv(os.path.join(DATEN_ORDNER, f"E0_{saison}.csv"))
-        spiele["datum"], formate[saison] = lies_datum(spiele["Date"])
-        spiele["saison"] = saison
-        teile.append(spiele)
-
-    # pd.concat haengt die Tabellen untereinander. ignore_index=True vergibt
-    # neue, durchgehende Zeilennummern - wichtig, weil jede Datei wieder bei
-    # 0 anfaengt und die Nummern sonst doppelt vorkaemen.
-    alle_spiele = pd.concat(teile, ignore_index=True)
-
-    # Nach Datum sortieren (stabil, siehe evaluate.py) und neu durchnummerieren.
-    alle_spiele = alle_spiele.sort_values("datum", kind="stable").reset_index(drop=True)
-
-    return alle_spiele, formate
-
-
-def teams_der_saison(alle_spiele, saison):
-    """
-    Alle Teams einer Saison als Menge (set).
-
-    Heim- UND Auswaertsteams, weil in einer gerade begonnenen Saison manche Teams
-    noch kein Heimspiel hatten. Sie wuerden sonst als Absteiger gelten.
-    """
-    spiele = alle_spiele[alle_spiele["saison"] == saison]
-    return set(spiele["HomeTeam"]) | set(spiele["AwayTeam"])
-
-
-def auf_und_absteiger(alle_spiele, saison):
-    """
-    Vergleicht eine Saison mit ihrer Vorsaison.
-      Aufsteiger = Teams, die jetzt dabei sind, in der Vorsaison aber nicht.
-      Absteiger  = Teams aus der Vorsaison, die jetzt nicht mehr dabei sind.
-
-    Ist das ein Datenleck? Nein: Welche Teams in einer Saison spielen, steht
-    vor dem ersten Spieltag fest. Es werden keine Ergebnisse benutzt.
-    """
-    jetzt = teams_der_saison(alle_spiele, saison)
-    vorher = teams_der_saison(alle_spiele, vorsaison(saison))
-    aufsteiger = sorted(jetzt - vorher)     # Mengen-Differenz: in jetzt, nicht in vorher
-    absteiger = sorted(vorher - jetzt)
-    return aufsteiger, absteiger
-
-
-# ---------------------------------------------------------------------------
-# 2. Datencheck
+# 1. Datencheck
 # ---------------------------------------------------------------------------
 
 def hat_quoten(spiele):
@@ -196,7 +92,7 @@ def pruefe_daten(alle_spiele, formate):
 
     # --- Spiele, Datumsformat, Zeitraum, fehlende Quoten pro Saison ---
     print(f"{'Saison':<9}{'Spiele':>7}  {'Datumsformat':<14}{'Zeitraum':<27}{'ohne Pinnacle':>13}")
-    for saison in SAISONS:
+    for saison in BACKTEST_SAISONS:
         spiele = alle_spiele[alle_spiele["saison"] == saison]
         # Eine Saison hat 20 Teams, jedes spielt 2x gegen jedes andere: 20*19 = 380.
         hinweis = "" if len(spiele) == 380 else "  <- erwartet 380!"
@@ -233,7 +129,7 @@ def pruefe_daten(alle_spiele, formate):
     # Pro Team: in wie vielen der geladenen Saisons dabei?
     eintraege = []
     for name in alle_namen:
-        anzahl = sum(name in teams_der_saison(alle_spiele, saison) for saison in SAISONS)
+        anzahl = sum(name in teams_der_saison(alle_spiele, saison) for saison in BACKTEST_SAISONS)
         eintraege.append(f"{name} ({anzahl})")
     print("  Alle Namen (Anzahl Saisons):")
     for start in range(0, len(eintraege), 5):
@@ -242,7 +138,7 @@ def pruefe_daten(alle_spiele, formate):
 
     # --- Auf- und Absteiger ---
     print("Auf- und Absteiger (gegenueber der Vorsaison):")
-    for saison in SAISONS[1:]:
+    for saison in BACKTEST_SAISONS[1:]:
         aufsteiger, absteiger = auf_und_absteiger(alle_spiele, saison)
         print(f"  {saison_name(saison)}: Aufsteiger {', '.join(aufsteiger)}")
         print(f"  {'':7}  Absteiger der Vorsaison {', '.join(absteiger)}")
@@ -260,7 +156,7 @@ def pruefe_daten(alle_spiele, formate):
 
 
 # ---------------------------------------------------------------------------
-# 3. Walk-Forward
+# 2. Walk-Forward
 # ---------------------------------------------------------------------------
 
 def trainingsspiele(alle_spiele, datum, saison, fenster):
@@ -284,169 +180,6 @@ def trainingsspiele(alle_spiele, datum, saison, fenster):
         bisher = bisher[bisher["saison"].isin(erlaubte_saisons)]
 
     return bisher
-
-
-def berechne_staerken_gewichtet(spiele, gewichte):
-    """
-    Wie model.berechne_staerken(), nur dass nicht jedes Spiel gleich viel zaehlt.
-    Wird von zeitgewichtung.py benutzt, der Backtest in dieser Datei nicht.
-
-    spiele:   Tabelle im Modellformat (heim, auswaerts, heimtore, auswaertstore)
-    gewichte: eine Zahl pro Spiel, gleiche Reihenfolge und Zeilennummern
-
-    Die Idee: Ein Durchschnitt ist "Summe der Tore / Anzahl der Spiele".
-    Daraus wird
-        Summe von (Gewicht * Tore) / Summe der Gewichte.
-    Ein Spiel mit Gewicht 0.5 zaehlt also wie ein halbes Spiel - im Zaehler UND
-    im Nenner. Nur die Tore zu gewichten waere falsch: Dann haette ein Team mit
-    vielen alten Spielen scheinbar weniger Tore geschossen.
-
-    Warum auch die Liga-Durchschnitte? Eine Staerke ist das Verhaeltnis von
-    Team-Schnitt zu Liga-Schnitt. Beide muessen sich auf denselben Zeitraum
-    beziehen. Fallen in der Liga insgesamt mehr Tore als frueher, saehe sonst
-    jedes Team mit aktuellen Spielen wie ein starker Angriff aus.
-
-    Mit allen Gewichten = 1 kommt exakt model.berechne_staerken() heraus.
-    zeitgewichtung.py prueft das bei jedem Start.
-    """
-    # Gewichtete Tore einmal ausrechnen, danach werden sie nur noch summiert.
-    heimtore = spiele["heimtore"] * gewichte
-    auswaertstore = spiele["auswaertstore"] * gewichte
-
-    # --- 1. Liga-Durchschnitte (Heim und Auswaerts getrennt) ---
-    summe_gewichte = gewichte.sum()      # ersetzt die Anzahl der Spiele
-    liga_heim_schnitt = heimtore.sum() / summe_gewichte
-    liga_auswaerts_schnitt = auswaertstore.sum() / summe_gewichte
-
-    # Tore pro Team und Spiel: 2 Teams pro Spiel, deshalb Faktor 2 (wie model.py).
-    liga_schnitt_pro_team = (heimtore.sum() + auswaertstore.sum()) / (2 * summe_gewichte)
-
-    # --- 2. Angriffs- und Abwehrstaerke pro Team ---
-    staerken = {}
-    # Heim- UND Auswaertsteams, aus demselben Grund wie in model.py.
-    for team in sorted(set(spiele["heim"]) | set(spiele["auswaerts"])):
-        # True/False pro Spiel: War das Team Heim- bzw. Auswaertsteam?
-        ist_heim = spiele["heim"] == team
-        ist_auswaerts = spiele["auswaerts"] == team
-
-        geschossen = heimtore[ist_heim].sum() + auswaertstore[ist_auswaerts].sum()
-        kassiert = auswaertstore[ist_heim].sum() + heimtore[ist_auswaerts].sum()
-        gespielt = gewichte[ist_heim].sum() + gewichte[ist_auswaerts].sum()
-
-        staerken[team] = {
-            "angriff": (geschossen / gespielt) / liga_schnitt_pro_team,
-            "abwehr": (kassiert / gespielt) / liga_schnitt_pro_team,
-        }
-
-    # Gleicher Aufbau wie in model.py, damit model.vorhersage() damit umgehen kann.
-    return {
-        "liga_heim_schnitt": liga_heim_schnitt,
-        "liga_auswaerts_schnitt": liga_auswaerts_schnitt,
-        "staerken": staerken,
-    }
-
-
-def anzahl_spiele_im_training(training, team, gewichte=None):
-    """
-    Wie viele Spiele (heim und auswaerts) hat ein Team im Trainingsfenster?
-
-    Mit gewichte wird stattdessen die Summe der Gewichte dieser Spiele
-    zurueckgegeben: Zwei Spiele mit Gewicht 0.5 zaehlen wie eines.
-    """
-    spielt_mit = (training["HomeTeam"] == team) | (training["AwayTeam"] == team)
-    if gewichte is None:
-        return int(spielt_mit.sum())
-    return gewichte[spielt_mit].sum()
-
-
-def ergaenze_aufsteiger(modell_heute, training, aufsteiger, absteiger, spiele_heute,
-                        gewichte=None):
-    """
-    Passt die Staerken der Aufsteiger im Staerke-Dictionary an. Gibt zurueck,
-    wie oft ein Team ganz ohne eigene Staerke den reinen Ersatzwert bekam
-    (pro Team und Spiel).
-
-    Das Problem: Ein Aufsteiger hat am Saisonanfang im Training keine oder nur
-    sehr wenige Spiele - er hat ja in der zweiten Liga gespielt.
-      - Ganz ohne Spiel fehlt er im Dictionary, und model.vorhersage() wuerde
-        mit einem Fehler abbrechen.
-      - Nach EINEM Spiel ist seine Staerke reiner Zufall. Ein Spiel ohne
-        Gegentor ergibt Abwehrstaerke 0. Dann erwartet das Modell fuer den
-        Gegner 0 Tore und gibt dessen Sieg exakt 0 % - der erste Lauf dieses
-        Backtests hatte genau solche Prognosen.
-
-    Der Ersatzwert: der Durchschnitt der drei Absteiger der Vorsaison, aus
-    demselben Trainingsmodell. Begruendung: Aufsteiger ersetzen die Absteiger
-    und sind meist ungefaehr so stark wie sie - deutlich schwaecher als der
-    Liga-Schnitt. Den Liga-Schnitt (Staerke 1.0) zu nehmen, wuerde Aufsteiger
-    systematisch ueberschaetzen.
-
-    Shrinkage ("Schrumpfen" in Richtung des Ersatzwerts): Statt hart von
-    Ersatzwert auf eigene Staerke umzuschalten, wird gleitend gemischt:
-
-        staerke = (n * eigene_staerke + K * ersatzwert) / (n + K)
-
-    n = Spiele des Teams im Trainingsfenster, K = SHRINKAGE_K = 10.
-    Das ist ein gewichteter Durchschnitt, der Ersatzwert zaehlt wie K Spiele:
-        n = 0  -> reiner Ersatzwert
-        n = 1  -> 1/11 eigene Staerke, 10/11 Ersatzwert
-        n = 10 -> je zur Haelfte
-        n = 38 -> etwa 80 % eigene Staerke
-    Je mehr eigene Spiele, desto mehr vertraut man den eigenen Daten. Eine
-    einzelne Ausnahme-Partie kann die Staerke so nicht mehr auf 0 druecken.
-
-    Das gilt nur fuer Aufsteiger der laufenden Saison (in der Vorsaison nicht
-    in der Liga), getrennt fuer Angriff und Abwehr. Alle anderen Teams haben
-    mindestens die volle Vorsaison im Training, bei ihnen ist das Problem
-    nicht vorhanden. In Fenster B kann ein Aufsteiger auch Spiele aus
-    frueheren Erstliga-Jahren haben (z.B. Leeds 2021-23); die zaehlen bei n mit.
-
-    Mit gewichte (nur bei der Zeitgewichtung) ist n die Summe der Gewichte statt
-    der Anzahl Spiele. Begruendung: n steht dafuer, wie viel man ueber das Team
-    WEISS. Leeds hat 2025 zwar 76 alte Spiele im Training, aber wenn die kaum noch
-    Gewicht haben, beruht die eigene Staerke in Wahrheit auf wenigen neuen
-    Spielen. Mit n = 76 wuerde man ihr trotzdem fast voll vertrauen, und der
-    Schutz gegen Zufallswerte am Saisonanfang waere ausgehebelt.
-
-    Warum hier und nicht in model.py? model.py soll unveraendert bleiben (die
-    App benutzt es). Das Dictionary, das berechne_staerken() zurueckgibt, wird
-    hier nur nachtraeglich angepasst.
-    """
-    staerken = modell_heute["staerken"]
-
-    # Die Absteiger haben in der Vorsaison eine volle Saison gespielt und sind
-    # in beiden Fenstern im Training. Fehlen sie trotzdem, stimmt etwas nicht.
-    for team in absteiger:
-        assert team in staerken, f"Absteiger {team} fehlt im Trainingsmodell"
-
-    ersatzwert = {
-        "angriff": np.mean([staerken[team]["angriff"] for team in absteiger]),
-        "abwehr": np.mean([staerken[team]["abwehr"] for team in absteiger]),
-    }
-
-    # Shrinkage fuer Aufsteiger, die schon eine eigene Staerke haben.
-    for team in aufsteiger:
-        if team in staerken:
-            n = anzahl_spiele_im_training(training, team, gewichte)
-            for art in ["angriff", "abwehr"]:
-                eigene_staerke = staerken[team][art]
-                staerken[team][art] = ((n * eigene_staerke + SHRINKAGE_K * ersatzwert[art])
-                                       / (n + SHRINKAGE_K))
-
-    # Teams, die heute spielen, aber gar keine eigene Staerke haben, bekommen
-    # den reinen Ersatzwert - das entspricht der Formel mit n = 0.
-    # Kein Sonderfall ist ein Team, das bisher NUR auswaerts (oder nur zuhause)
-    # gespielt hat: berechne_staerken() bildet die Teamliste aus Heim- und
-    # Auswaertsteams. Es hat also schon eine eigene Staerke und wurde oben
-    # gemischt. Hier landen nur Teams ganz ohne Spiel im Training.
-    anzahl_ersetzt = 0
-    teams_heute = list(spiele_heute["HomeTeam"]) + list(spiele_heute["AwayTeam"])
-    for team in teams_heute:
-        if team not in staerken:
-            staerken[team] = dict(ersatzwert)   # dict(...) = eigene Kopie pro Team
-            anzahl_ersetzt += 1
-
-    return anzahl_ersetzt
 
 
 def walk_forward_saison(alle_spiele, saison):
@@ -476,7 +209,7 @@ def walk_forward_saison(alle_spiele, saison):
             assert training["datum"].max() < datum, f"Datenleck am {datum:%d.%m.%Y}!"
 
             modell_heute = model.berechne_staerken(ins_modellformat(training))
-            ersatz_benutzt[fenster] += ergaenze_aufsteiger(
+            ersatz_benutzt[fenster] += model.ergaenze_aufsteiger(
                 modell_heute, training, aufsteiger, absteiger, spiele_heute)
             zeilen[modellname].extend(poisson_fuer_spiele(modell_heute, spiele_heute))
 
@@ -506,7 +239,7 @@ def walk_forward_saison(alle_spiele, saison):
 
 
 # ---------------------------------------------------------------------------
-# 4. Bewertung
+# 3. Bewertung
 # ---------------------------------------------------------------------------
 
 def nur_spiele_mit_quoten(testspiele, vorhersagen, modelle=MODELLE):
@@ -533,7 +266,7 @@ def nur_spiele_mit_quoten(testspiele, vorhersagen, modelle=MODELLE):
 
 
 # ---------------------------------------------------------------------------
-# 5. Ausgabe
+# 4. Ausgabe
 # ---------------------------------------------------------------------------
 
 def anzahl_unter_einem_prozent(p, wahr):
@@ -620,7 +353,7 @@ def schreibe_markdown(pfad, zeilen, ersatz_texte, unsicherheit_texte, ausgelasse
 
     md = ["# Backtest ueber mehrere Saisons (Walk-Forward)", ""]
     md.append("Daten: Premier League von football-data.co.uk, Saisons "
-              + ", ".join(saison_name(s) for s in SAISONS)
+              + ", ".join(saison_name(s) for s in BACKTEST_SAISONS)
               + ". 2019/20 und 2020/21 bewusst ausgelassen (Corona, kaum Heimvorteil).")
     md.append("")
     md.append("Vorhergesagt werden die Saisons "
@@ -634,8 +367,8 @@ def schreibe_markdown(pfad, zeilen, ersatz_texte, unsicherheit_texte, ausgelasse
     md.append("- **Pinnacle:** 1/Quote, normalisiert (ohne Marge)")
     md.append("")
     md.append("Aufsteiger: Ersatzwert = Durchschnitt der drei Absteiger der Vorsaison. "
-              f"Gemischt mit der eigenen Staerke als (n * eigene + {SHRINKAGE_K} * Ersatzwert) "
-              f"/ (n + {SHRINKAGE_K}), n = eigene Spiele im Trainingsfenster. Ohne eigene "
+              f"Gemischt mit der eigenen Staerke als (n * eigene + {model.SHRINKAGE_K} * Ersatzwert) "
+              f"/ (n + {model.SHRINKAGE_K}), n = eigene Spiele im Trainingsfenster. Ohne eigene "
               "Spiele gilt der reine Ersatzwert.")
     md.append("")
     md.append("Spiele ohne Pinnacle-Quoten sind fuer alle Modelle aus der Bewertung genommen:")
@@ -668,7 +401,7 @@ def schreibe_markdown(pfad, zeilen, ersatz_texte, unsicherheit_texte, ausgelasse
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    alle_spiele, formate = lade_alle_saisons()
+    alle_spiele, formate = lade_saisons(BACKTEST_SAISONS)
     pruefe_daten(alle_spiele, formate)
 
     zeilen = []
