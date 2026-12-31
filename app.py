@@ -2,11 +2,13 @@
 # Hier liegt der WEB-Teil: der Flask-Server mit seinen Routen.
 # Die ganze Mathematik holen wir uns aus model.py, das fertige Modell fuer die
 # laufende Saison aus app_modell.py - app.py rechnet selbst nichts.
+# Fragen in eigenen Worten versteht llm.py, gerechnet wird auch dann in model.py.
 
 import os
 
 from flask import Flask, render_template, request
 
+import llm
 import model
 from app_modell import AKTUELLE_SAISON, VORSAISON, baue_app_modell
 from daten import saison_name
@@ -32,17 +34,53 @@ modell, teams, letztes_spiel = baue_app_modell()
 datenstand = (f"Datenstand: {letztes_spiel:%d.%m.%Y}, "
               f"Saisons {saison_name(VORSAISON)} und {saison_name(AKTUELLE_SAISON)}")
 
+# Laengere Fragen lehnen wir ab, bevor das LLM gefragt wird. Fuer ein Spiel reicht
+# das locker, und niemand kann so ganze Texte auf unser Kontingent verschicken.
+MAX_FRAGE = 200
+
+
+# Die beiden Seiten werden aus mehreren Routen heraus angezeigt. Darum steht das
+# Anzeigen hier nur einmal, und keine Route kann einen Wert vergessen.
+def zeige_startseite(fehler=None, frage=""):
+    # render_template laedt die Datei templates/index.html, setzt die uebergebenen
+    # Werte ein und gibt das fertige HTML an den Browser zurueck.
+    # "teams=teams" heisst: im Template heisst die Variable "teams" und bekommt
+    # den Wert unserer Python-Liste teams.
+    return render_template(
+        "index.html",
+        teams=teams,
+        datenstand=datenstand,
+        fehler=fehler,
+        frage=frage,
+        max_frage=MAX_FRAGE,
+        # Ohne API-Key gibt es kein Fragefeld, der Rest funktioniert wie immer.
+        fragen_moeglich=llm.ist_eingerichtet(),
+    )
+
+
+def zeige_ergebnis(heim, auswaerts, aus_frage=False):
+    # Die eigentliche Rechnung macht model.py - app.py reicht nur durch.
+    # Beide Wege (Dropdowns und Frage) landen hier und liefern deshalb fuer
+    # dasselbe Spiel dieselben Zahlen.
+    ergebnis = model.vorhersage(modell, heim, auswaerts)
+
+    # Ergebnis-Template laden und alle Werte uebergeben, die es anzeigen soll.
+    return render_template(
+        "ergebnis.html",
+        heim=heim,
+        auswaerts=auswaerts,
+        ergebnis=ergebnis,
+        datenstand=datenstand,
+        aus_frage=aus_frage,
+    )
+
 
 # 4. Die erste Route: der Pfad "/" (die Startseite).
 #    Der Decorator @app.route("/") sagt Flask: "Wenn jemand '/' aufruft,
 #    fuehre die Funktion direkt darunter aus."
 @app.route("/")
 def startseite():
-    # render_template laedt die Datei templates/index.html, setzt die uebergebenen
-    # Werte ein (hier: teams und datenstand) und gibt das fertige HTML an den Browser zurueck.
-    # "teams=teams" heisst: im Template heisst die Variable "teams" und bekommt
-    # den Wert unserer Python-Liste teams.
-    return render_template("index.html", teams=teams, datenstand=datenstand)
+    return zeige_startseite()
 
 
 # 5. Zweite Route: /vorhersage. methods=["POST"] heisst, sie reagiert nur auf
@@ -77,27 +115,37 @@ def zeige_vorhersage():
     # Stimmt etwas nicht, rechnen wir NICHT, sondern zeigen wieder die Startseite
     # mit einer Fehlermeldung. So bekommt der Nutzer freundlich Bescheid.
     if fehler:
-        return render_template(
-            "index.html",
-            teams=teams,
-            datenstand=datenstand,
-            fehler=fehler,
-        )
+        return zeige_startseite(fehler)
 
-    # Die eigentliche Rechnung macht model.py - app.py reicht nur durch.
-    ergebnis = model.vorhersage(modell, heim, auswaerts)
-
-    # Ergebnis-Template laden und alle Werte uebergeben, die es anzeigen soll.
-    return render_template(
-        "ergebnis.html",
-        heim=heim,
-        auswaerts=auswaerts,
-        ergebnis=ergebnis,
-        datenstand=datenstand,
-    )
+    return zeige_ergebnis(heim, auswaerts)
 
 
-# 6. Dieser Block startet den Server, wenn man "python3 app.py" aufruft.
+# 6. Dritte Route: /frage. Hier kommt statt zwei Teams eine Frage in eigenen
+#    Worten an. Auch sie ist POST: Bei GET stuende die Frage in der Adresse und
+#    damit im Server-Log.
+@app.route("/frage", methods=["POST"])
+def beantworte_frage():
+    frage = request.form.get("frage", "").strip()
+
+    # Beides pruefen wir vor dem LLM, weil jede Anfrage dort Zeit und Kontingent
+    # kostet.
+    if not frage:
+        return zeige_startseite("Bitte eine Frage eingeben.")
+    if len(frage) > MAX_FRAGE:
+        return zeige_startseite(
+            f"Die Frage ist zu lang. Erlaubt sind höchstens {MAX_FRAGE} Zeichen.", frage)
+
+    # Das LLM erkennt nur die beiden Teams. Klappt das nicht, bleibt die Frage im
+    # Feld stehen, damit man sie nicht neu tippen muss.
+    try:
+        heim, auswaerts = llm.erkenne_teams(frage, teams)
+    except (llm.NichtVerstanden, llm.DienstNichtErreichbar) as fehler:
+        return zeige_startseite(str(fehler), frage)
+
+    return zeige_ergebnis(heim, auswaerts, aus_frage=True)
+
+
+# 7. Dieser Block startet den Server, wenn man "python3 app.py" aufruft.
 #    Debug-Modus bedeutet: bei Code-Aenderungen startet der Server automatisch
 #    neu und zeigt im Browser hilfreiche Fehlermeldungen. Nur fuer Entwicklung:
 #    Ueber die Fehlerseite laesst sich Python-Code auf dem Rechner ausfuehren.

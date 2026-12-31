@@ -59,8 +59,10 @@ label {
     color: var(--grau-text);
 }
 
-select {
+select,
+input[type="text"] {
     width: 100%;
+    box-sizing: border-box;   /* sonst ragt das Textfeld um den Innenabstand hinaus */
     padding: 8px;
     font-size: 15px;
     border: 1px solid var(--linie);
@@ -82,6 +84,14 @@ button {
 button:hover {
     /* Beim Drueberfahren minimal dunkler - dezentes Feedback. */
     background-color: #276843;
+}
+
+/* --- Hinweise ---
+   Unter dem Fragefeld und auf der Ergebnisseite nach einer Frage. */
+.hinweis {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--grau-text);
 }
 
 /* --- Fehlermeldung --- */

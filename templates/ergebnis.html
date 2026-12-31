@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ergebnis.html = zeigt das Resultat einer Vorhersage an. -->
-<!-- Die Werte (heim, auswaerts, ergebnis, datenstand) kommen aus der Route /vorhersage. -->
+<!-- Die Werte (heim, auswaerts, ergebnis, datenstand) kommen aus zeige_ergebnis() in app.py. -->
 <html lang="de">
 <head>
     <meta charset="utf-8">
@@ -10,6 +10,12 @@
 <body>
     <div class="inhalt">
         <h1>{{ heim }} <span style="color:#6b7177;">gegen</span> {{ auswaerts }}</h1>
+
+        <!-- Nur nach einer Frage in eigenen Worten: So sieht man sofort, wenn das -->
+        <!-- Sprachmodell Teams verwechselt oder Heim und Auswaerts vertauscht hat. -->
+        {% if aus_frage %}
+            <p class="hinweis">Verstanden als: {{ heim }} (Heim) gegen {{ auswaerts }} (Auswärts)</p>
+        {% endif %}
 
         <!-- Erwartete Tore. Das Filter |round(2) rundet auf 2 Nachkommastellen. -->
         <p class="erwartete-tore">

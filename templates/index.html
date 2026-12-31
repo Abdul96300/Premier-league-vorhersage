@@ -52,6 +52,25 @@
             <button type="submit">Vorhersage berechnen</button>
         </form>
 
+        <!-- Zweites Formular: eine Frage in eigenen Worten. Nur mit eingerichtetem -->
+        <!-- API-Key, sonst wuerde das Feld immer nur eine Fehlermeldung liefern. -->
+        {% if fragen_moeglich %}
+            <h2>Oder in eigenen Worten fragen</h2>
+            <form action="/frage" method="post">
+                <!-- value enthaelt nach einem Fehler die alte Frage. Jinja maskiert -->
+                <!-- HTML-Zeichen darin, eingetippter Code wird also nie ausgefuehrt. -->
+                <label for="frage">Deine Frage</label>
+                <input type="text" name="frage" id="frage" value="{{ frage }}"
+                       maxlength="{{ max_frage }}" placeholder="Wer gewinnt Arsenal gegen Chelsea?">
+                <p class="hinweis">
+                    Die Frage wird an KI:connect.nrw geschickt. Ein Sprachmodell erkennt
+                    daraus nur die beiden Teams, gerechnet wird wie oben. Bitte keine
+                    persönlichen Daten eingeben.
+                </p>
+                <button type="submit">Frage stellen</button>
+            </form>
+        {% endif %}
+
         <!-- Kleiner Hinweis, bis zu welchem Spiel die Daten reichen. -->
         <p class="datenstand">{{ datenstand }}</p>
     </div>
