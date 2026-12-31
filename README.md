@@ -71,17 +71,17 @@ Buchmachers Pinnacle (ohne Marge).
 
 Zusätzlich gibt es eine Walk-Forward-Variante: Vor jedem Spieltag werden die
 Stärken aus allen bis dahin gespielten Spielen neu berechnet, so wie man es in
-der Praxis tun würde. Das verbessert alle drei Kennzahlen nur minimal, der
-wahrscheinlichste Ausgang ändert sich bei 11 von 192 Spielen. Der Abstand zum
-Buchmacher liegt also kaum an veralteten Stärken, sondern eher daran, dass das
-Modell nur Tore kennt und alle Spiele gleich stark gewichtet.
+der Praxis tun würde. Die Kennzahlen ändern sich dadurch kaum, der Unterschied
+liegt im Bereich des Zufalls (der wahrscheinlichste Ausgang ändert sich bei 11
+von 192 Spielen). Der Abstand zum Buchmacher liegt also kaum an veralteten
+Stärken, sondern eher daran, dass das Modell nur Tore kennt.
 
 Das Poisson-Modell schlägt die Basislinie deutlich, liegt aber messbar hinter
 dem Buchmacher. Das ist erwartbar: Pinnacle berücksichtigt Verletzungen,
 Aufstellungen und aktuelle Form, mein Modell nur die Tore der Hinrunde.
 
-Einschränkungen: nur eine Saison und 192 Testspiele, die Stärken werden
-während der Rückrunde nicht aktualisiert, und keins der Modelle sagt je ein
+Einschränkungen: nur eine Saison und 192 Testspiele, alle Spiele zählen gleich
+stark, egal wie lange sie zurückliegen, und keins der Modelle sagt je ein
 Unentschieden als wahrscheinlichsten Ausgang voraus.
 
 ## Backtest über mehrere Saisons
@@ -139,3 +139,29 @@ Reproduzieren: `python3 lade_daten.py` und danach `python3 backtest_saisons.py`
 (Ergebnis in `results/backtest_saisons.md`).
 
 Reproduzieren: `python3 evaluate.py` (Ergebnis in `results/backtest.md`).
+
+## Zeitgewichtung: Sollen neuere Spiele stärker zählen?
+
+Mit `zeitgewichtung.py` teste ich, ob es hilft, ältere Spiele schwächer zu
+gewichten: `0.5 ** (Tage / H)`. Ein Spiel, das H Tage zurückliegt, zählt also
+halb so viel. H habe ich nur auf der Saison 2023/24 ausgewählt (aus sechs vorab
+festgelegten Werten von 60 bis 540 Tagen, gewählt: 540) und danach auf 2024/25
+und 2025/26 getestet.
+
+| Modell (590 Spiele) | Accuracy | Log-Loss | Brier-Score |
+|---|---:|---:|---:|
+| Basislinie | 42,4 % | 1,079 | 0,653 |
+| Poisson, Fenster A | 52,0 % | 0,991 | 0,593 |
+| Poisson, Fenster B | 50,0 % | 1,002 | 0,600 |
+| Poisson, zeitgewichtet (H = 540) | 51,2 % | 0,991 | 0,593 |
+| Buchmacher (Pinnacle) | 53,4 % | 0,977 | 0,583 |
+
+**Ergebnis:** Die Zeitgewichtung ist auf den Testsaisons besser als Fenster B
+(−0,0107 ± 0,0061 im Log-Loss), aber nicht besser als das einfachere Fenster A
+(−0,0001 ± 0,0092). Hinter Pinnacle bleibt sie zurück (+0,0143 ± 0,0136).
+Gewählt wurde außerdem der größte getestete Wert für H, also die schwächste
+Gewichtung. Dem Modell fehlen vermutlich eher Informationen jenseits der Tore
+als eine bessere Gewichtung.
+
+Reproduzieren: `python3 lade_daten.py` und danach `python3 zeitgewichtung.py`
+(Ergebnis in `results/zeitgewichtung.md`).
