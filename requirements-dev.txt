@@ -1,0 +1,2 @@
+# Nur fuer die Tests noetig, nicht fuer die App.
+pytest==9.2.0
