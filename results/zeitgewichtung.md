@@ -6,12 +6,12 @@ Aufsteiger: Shrinkage mit k = 10 wie in `backtest_saisons.py`, aber n ist die Su
 
 ## 1. Auswahl von H (nur 2023/24, Log-Loss)
 
-- H =  60 Tage: 0.9526
-- H = 120 Tage: 0.9398
-- H = 180 Tage: 0.9351
-- H = 270 Tage: 0.9316
-- H = 365 Tage: 0.9297
-- H = 540 Tage: 0.9281  <- gewaehlt
+- H =  60 Tage: 0.9522
+- H = 120 Tage: 0.9393
+- H = 180 Tage: 0.9346
+- H = 270 Tage: 0.9310
+- H = 365 Tage: 0.9291
+- H = 540 Tage: 0.9275  <- gewaehlt
 
 ## 2. Test mit H = 540 Tage
 
@@ -31,7 +31,7 @@ Aufsteiger: Shrinkage mit k = 10 wie in `backtest_saisons.py`, aber n ist die Su
 | 2025/26 | Poisson zeitgewichtet (H = 540) | 210 | 48.6 % | 1.000 | 0.598 | 0 |
 | 2025/26 | Buchmacher (Pinnacle) | 210 | 52.4 % | 0.989 | 0.592 | 0 |
 | Gesamt | Basislinie (Haeufigkeiten) | 590 | 42.4 % | 1.079 | 0.653 | 0 |
-| Gesamt | Poisson A (Aktuell + Vorsaison) | 590 | 52.0 % | 0.991 | 0.593 | 0 |
+| Gesamt | Poisson A (Aktuell + Vorsaison) | 590 | 52.0 % | 0.992 | 0.594 | 0 |
 | Gesamt | Poisson B (Alle bisherigen) | 590 | 50.0 % | 1.002 | 0.600 | 0 |
 | Gesamt | Poisson zeitgewichtet (H = 540) | 590 | 51.2 % | 0.991 | 0.593 | 0 |
 | Gesamt | Buchmacher (Pinnacle) | 590 | 53.4 % | 0.977 | 0.583 | 0 |
@@ -40,7 +40,7 @@ Accuracy: hoeher ist besser. Log-Loss und Brier-Score: niedriger ist besser. P(e
 
 **Log-Loss-Differenz pro Spiel** auf den Testsaisons, Mittelwert +/- 1,96 Standardfehler. Negativ = Zeitgewichtung besser. Grobe Faustregel, kein formaler Test.
 
-- Zeitgewichtet minus Poisson A: -0.0001 +/- 0.0092 (nicht von Zufall zu unterscheiden)
+- Zeitgewichtet minus Poisson A: -0.0003 +/- 0.0092 (nicht von Zufall zu unterscheiden)
 - Zeitgewichtet minus Poisson B: -0.0107 +/- 0.0061 (Bereich enthaelt die 0 nicht)
 - Zeitgewichtet minus Pinnacle: +0.0143 +/- 0.0136 (Bereich enthaelt die 0 nicht)
 
@@ -50,11 +50,11 @@ Accuracy: hoeher ist besser. Log-Loss und Brier-Score: niedriger ist besser. P(e
 
 | H | 2023/24 (Validierung) | 2024/25 | 2025/26 |
 |---:|---:|---:|---:|
-| 60 | 0.9526 | 0.9891 | 1.0397 |
-| 120 | 0.9398 | 0.9765 | 1.0202 |
-| 180 | 0.9351 | 0.9754 | 1.0128 |
-| 270 | 0.9316 | 0.9781 | 1.0059 |
-| 365 | 0.9297 | 0.9817 | 1.0022 |
-| 540 | 0.9281 | 0.9866 | 0.9997 |
+| 60 | 0.9522 | 0.9891 | 1.0397 |
+| 120 | 0.9393 | 0.9765 | 1.0202 |
+| 180 | 0.9346 | 0.9754 | 1.0128 |
+| 270 | 0.9310 | 0.9781 | 1.0059 |
+| 365 | 0.9291 | 0.9817 | 1.0022 |
+| 540 | 0.9275 | 0.9866 | 0.9997 |
 
 Erzeugt mit `python3 lade_daten.py` und `python3 zeitgewichtung.py`.

@@ -43,7 +43,6 @@ from backtest_saisons import (
     SHRINKAGE_K,
     auf_und_absteiger,
     berechne_staerken_gewichtet,
-    differenz_mit_unsicherheit,
     drucke_tabelle,
     ergaenze_aufsteiger,
     hat_quoten,
@@ -57,6 +56,7 @@ from backtest_saisons import (
     walk_forward_saison,
 )
 from evaluate import (
+    differenz_mit_unsicherheit,
     ins_modellformat,
     log_loss,
     poisson_fuer_spiele,

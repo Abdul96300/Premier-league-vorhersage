@@ -68,9 +68,11 @@ def berechne_staerken(spiele):
     #   staerken["Arsenal"] = {"angriff": 1.4, "abwehr": 0.7}
     staerken = {}
 
-    # Jede Mannschaft taucht in einer vollen Saison als Heimteam auf,
-    # daher liefert die Spalte "heim" alle Teamnamen. unique() = ohne Doppelte.
-    teams = sorted(spiele["heim"].unique())
+    # Heim- UND Auswaertsteams, weil am Saisonanfang manche Teams erst auswaerts
+    # gespielt haben. Nur mit der Spalte "heim" wuerden sie fehlen.
+    # set() = ohne Doppelte, | = beide Mengen vereinigen. Jedes Team in der Liste
+    # hat dadurch mindestens ein Spiel, unten wird also nie durch 0 geteilt.
+    teams = sorted(set(spiele["heim"]) | set(spiele["auswaerts"]))
 
     for team in teams:
         # Alle Heimspiele und alle Auswaertsspiele dieses Teams herausfiltern.
@@ -83,7 +85,7 @@ def berechne_staerken(spiele):
         #                  + auswaerts kassiert (die Heimtore des Gegners).
         kassiert = heimspiele["auswaertstore"].sum() + auswaertsspiele["heimtore"].sum()
 
-        # Wie viele Spiele hat das Team insgesamt bestritten? (sollte 38 sein)
+        # Wie viele Spiele hat das Team insgesamt bestritten? (38 pro voller Saison)
         gespielt = len(heimspiele) + len(auswaertsspiele)
 
         # Durchschnitt pro Spiel fuer dieses Team.

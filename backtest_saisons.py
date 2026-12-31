@@ -33,6 +33,7 @@ from evaluate import (
     basislinie_vorhersagen,
     brier_score,
     buchmacher_vorhersagen,
+    differenz_mit_unsicherheit,
     ins_modellformat,
     log_loss,
     poisson_fuer_spiele,
@@ -42,8 +43,10 @@ from evaluate import (
 DATEN_ORDNER = "data/saisons"
 ERGEBNIS_PFAD = "results/backtest_saisons.md"
 
-# Alle geladenen Saisons in zeitlicher Reihenfolge. Die Reihenfolge ist
+# Alle Saisons der Backtests in zeitlicher Reihenfolge. Die Reihenfolge ist
 # wichtig: Die "Vorsaison" einer Saison ist der Eintrag direkt davor.
+# Die laufende Saison aus lade_daten.py fehlt bewusst: Sonst wuerden sich die
+# Ergebnisse mit jedem neuen Spieltag aendern.
 # 2019/20 und 2020/21 fehlen bewusst (Corona, kaum Heimvorteil - siehe
 # Begruendung in lade_daten.py).
 SAISONS = ["2122", "2223", "2324", "2425", "2526"]
@@ -78,8 +81,16 @@ def saison_name(saison):
 
 
 def vorsaison(saison):
-    """Gibt die Saison direkt vor der uebergebenen zurueck, z.B. "2324" -> "2223"."""
+    """
+    Gibt die Saison direkt vor der uebergebenen zurueck, z.B. "2324" -> "2223".
+
+    Fuer die erste Saison gibt es keine. Ohne den Abbruch kaeme SAISONS[-1]
+    heraus, und das ist in Python der LETZTE Eintrag: Als "Vorsaison" wuerde
+    unbemerkt eine Saison aus der Zukunft benutzt.
+    """
     position = SAISONS.index(saison)
+    if position == 0:
+        raise ValueError(f"Vor {saison_name(saison)} ist keine Saison geladen.")
     return SAISONS[position - 1]
 
 
@@ -135,8 +146,14 @@ def lade_alle_saisons():
 
 
 def teams_der_saison(alle_spiele, saison):
-    """Alle Teams einer Saison als Menge (set)."""
-    return set(alle_spiele.loc[alle_spiele["saison"] == saison, "HomeTeam"])
+    """
+    Alle Teams einer Saison als Menge (set).
+
+    Heim- UND Auswaertsteams, weil in einer gerade begonnenen Saison manche Teams
+    noch kein Heimspiel hatten. Sie wuerden sonst als Absteiger gelten.
+    """
+    spiele = alle_spiele[alle_spiele["saison"] == saison]
+    return set(spiele["HomeTeam"]) | set(spiele["AwayTeam"])
 
 
 def auf_und_absteiger(alle_spiele, saison):
@@ -306,7 +323,8 @@ def berechne_staerken_gewichtet(spiele, gewichte):
 
     # --- 2. Angriffs- und Abwehrstaerke pro Team ---
     staerken = {}
-    for team in sorted(spiele["heim"].unique()):
+    # Heim- UND Auswaertsteams, aus demselben Grund wie in model.py.
+    for team in sorted(set(spiele["heim"]) | set(spiele["auswaerts"])):
         # True/False pro Spiel: War das Team Heim- bzw. Auswaertsteam?
         ist_heim = spiele["heim"] == team
         ist_auswaerts = spiele["auswaerts"] == team
@@ -417,11 +435,10 @@ def ergaenze_aufsteiger(modell_heute, training, aufsteiger, absteiger, spiele_he
 
     # Teams, die heute spielen, aber gar keine eigene Staerke haben, bekommen
     # den reinen Ersatzwert - das entspricht der Formel mit n = 0.
-    # Sonderfall: Ein Team, das im Training bisher NUR auswaerts gespielt hat,
-    # fehlt ebenfalls im Dictionary, weil berechne_staerken() die Teamliste aus
-    # den Heimteams bildet. Ohne eigene Staerke gibt es nichts zu mischen, also
-    # auch hier der reine Ersatzwert. Das kommt nur ganz am Saisonanfang vor,
-    # wo n so klein ist, dass die Formel ohnehin fast nur den Ersatzwert ergaebe.
+    # Kein Sonderfall ist ein Team, das bisher NUR auswaerts (oder nur zuhause)
+    # gespielt hat: berechne_staerken() bildet die Teamliste aus Heim- und
+    # Auswaertsteams. Es hat also schon eine eigene Staerke und wurde oben
+    # gemischt. Hier landen nur Teams ganz ohne Spiel im Training.
     anzahl_ersetzt = 0
     teams_heute = list(spiele_heute["HomeTeam"]) + list(spiele_heute["AwayTeam"])
     for team in teams_heute:
@@ -513,54 +530,6 @@ def nur_spiele_mit_quoten(testspiele, vorhersagen, modelle=MODELLE):
 
     anzahl_ausgelassen = int((~maske).sum())
     return wahr, gefiltert, anzahl_ausgelassen
-
-
-def log_loss_pro_spiel(p, wahr):
-    """
-    Log-Loss fuer jedes Spiel einzeln, statt als Durchschnitt.
-
-    evaluate.log_loss() liefert nur den Durchschnitt. Fuer die Unsicherheit
-    brauchen wir aber den Wert jedes einzelnen Spiels. Die Rechnung ist
-    dieselbe (inklusive Untergrenze gegen ln(0)); der Durchschnitt dieser Werte
-    wird unten mit evaluate.log_loss() abgeglichen.
-    """
-    p_wahrer_ausgang = np.clip(np.sum(p * wahr, axis=1), 1e-15, 1.0)
-    return -np.log(p_wahrer_ausgang)
-
-
-def differenz_mit_unsicherheit(p_1, p_2, wahr):
-    """
-    Wie sicher ist ein Unterschied im Log-Loss zwischen zwei Modellen?
-
-    Vorgehen: Fuer jedes Spiel die Differenz Log-Loss(Modell 1) minus
-    Log-Loss(Modell 2) bilden. Davon den Mittelwert und den Standardfehler:
-
-        Standardfehler = Standardabweichung der Differenzen / Wurzel(Anzahl Spiele)
-        Bereich        = Mittelwert +/- 1.96 * Standardfehler
-
-    Warum gepaart (Spiel fuer Spiel)? Beide Modelle sagen dieselben Spiele
-    vorher. Manche Spiele sind fuer jedes Modell schwer (Ueberraschungen).
-    Vergleicht man pro Spiel, faellt diese gemeinsame Schwierigkeit heraus und
-    uebrig bleibt der echte Unterschied zwischen den Modellen.
-
-    Lesart: negativ = Modell 1 besser, positiv = Modell 2 besser. Enthaelt der
-    Bereich die 0, ist der Unterschied nicht von Zufall zu unterscheiden.
-
-    ACHTUNG, grobe Faustregel und kein formaler Test: Die 1.96 stammen aus der
-    Normalverteilung (ca. 95 %), und es wird angenommen, dass die Spiele
-    voneinander unabhaengig sind. Das stimmt nur ungefaehr - dieselben Teams
-    spielen immer wieder. Der echte Unsicherheitsbereich ist eher etwas breiter.
-    """
-    werte_1 = log_loss_pro_spiel(p_1, wahr)
-    werte_2 = log_loss_pro_spiel(p_2, wahr)
-
-    # Abgleich mit evaluate.log_loss(): beide muessen dasselbe ergeben.
-    assert np.isclose(np.mean(werte_1), log_loss(p_1, wahr))
-    assert np.isclose(np.mean(werte_2), log_loss(p_2, wahr))
-
-    differenzen = werte_1 - werte_2
-    standardfehler = np.std(differenzen, ddof=1) / np.sqrt(len(differenzen))
-    return np.mean(differenzen), 1.96 * standardfehler
 
 
 # ---------------------------------------------------------------------------
@@ -730,20 +699,18 @@ if __name__ == "__main__":
     gesamt = {name: np.concatenate(alle_vorhersagen[name]) for name in MODELLE}
     zeilen.extend(tabellenzeilen("Gesamt", gesamt_wahr, gesamt))
 
-    # Unsicherheit 1: Fenster A gegen Fenster B.
-    mittel_ab, bereich_ab = differenz_mit_unsicherheit(gesamt[POISSON_A], gesamt[POISSON_B], gesamt_wahr)
-
-    # Unsicherheit 2: das bessere Fenster (niedrigerer Gesamt-Log-Loss) gegen Pinnacle.
-    if log_loss(gesamt[POISSON_A], gesamt_wahr) <= log_loss(gesamt[POISSON_B], gesamt_wahr):
-        bestes = POISSON_A
-    else:
-        bestes = POISSON_B
-    mittel_bp, bereich_bp = differenz_mit_unsicherheit(gesamt[bestes], gesamt[PINNACLE], gesamt_wahr)
-
-    unsicherheit_texte = [
-        unsicherheits_text("Poisson A minus Poisson B", mittel_ab, bereich_ab),
-        unsicherheits_text(f"{bestes} minus Pinnacle", mittel_bp, bereich_bp),
-    ]
+    # Unsicherheit: die Fenster gegeneinander und BEIDE gegen Pinnacle. Nur das
+    # bessere Fenster zu zeigen waere geschoent: Welches besser ist, weiss man erst
+    # nach dem Blick auf dieselben Testspiele.
+    unsicherheit_texte = []
+    for titel, modell_1, modell_2 in [
+        ("Poisson A minus Poisson B", POISSON_A, POISSON_B),
+        ("Poisson A minus Pinnacle", POISSON_A, PINNACLE),
+        ("Poisson B minus Pinnacle", POISSON_B, PINNACLE),
+    ]:
+        mittel, bereich = differenz_mit_unsicherheit(gesamt[modell_1], gesamt[modell_2],
+                                                     gesamt_wahr)
+        unsicherheit_texte.append(unsicherheits_text(titel, mittel, bereich))
 
     drucke_ergebnisse(zeilen, ersatz_texte, unsicherheit_texte)
     schreibe_markdown(ERGEBNIS_PFAD, zeilen, ersatz_texte, unsicherheit_texte, ausgelassen_texte)

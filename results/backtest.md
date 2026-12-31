@@ -17,4 +17,16 @@ Die beiden Poisson-Zeilen unterscheiden sich nur darin, woraus die Staerken bere
 - **Log-Loss:** Durchschnitt von -ln(Wahrscheinlichkeit des echten Ausgangs). Bestraft sichere Fehlprognosen stark. Niedriger ist besser.
 - **Brier-Score:** Quadrierter Abstand zwischen Vorhersage und Ergebnis ueber Heimsieg/Remis/Auswaertssieg (0 bis 2). Niedriger ist besser.
 
+## Zusatzauswertung
+
+- Remis-Tipps Basislinie (Haeufigkeiten Hinrunde): 0 von 192
+- Remis-Tipps Poisson-Modell (model.py): 0 von 192
+- Remis-Tipps Poisson-Modell (Walk-Forward): 0 von 192
+- Remis-Tipps Buchmacher (Pinnacle): 0 von 192
+- Walk-Forward: Staerken neu berechnet an 64 verschiedenen Tagen
+- Walk-Forward: Tipp (wahrscheinlichster Ausgang) anders als beim statischen Modell bei 11 von 192 Spielen
+- Log-Loss-Differenz Walk-Forward minus statisch: -0.0033 +/- 0.0201
+
+Log-Loss-Differenz: Mittelwert pro Spiel +/- 1,96 Standardfehler. Negativ = Walk-Forward besser. Enthaelt der Bereich die 0, ist der Unterschied nicht von Zufall zu unterscheiden. Grobe Faustregel, kein formaler Test.
+
 Erzeugt mit `python3 evaluate.py`.

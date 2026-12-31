@@ -2,10 +2,10 @@
 # Backtest fuer das Poisson-Modell aus model.py.
 #
 # Die Frage: Wie gut sagt das Modell Spiele vorher, die es beim Berechnen der
-# Staerken NICHT gesehen hat? Die App berechnet die Staerken aus der ganzen
-# Saison. Wuerde man damit Spiele derselben Saison "vorhersagen", kennt das
-# Modell die Ergebnisse schon - das waere wie eine Klausur, deren Loesungen man
-# vorher gesehen hat. Deshalb trennen wir hier streng nach Zeit.
+# Staerken NICHT gesehen hat? Wuerde man die Staerken aus der ganzen Saison
+# berechnen und damit Spiele derselben Saison "vorhersagen", kennt das Modell
+# die Ergebnisse schon - das waere wie eine Klausur, deren Loesungen man vorher
+# gesehen hat. Deshalb trennen wir hier streng nach Zeit.
 #
 # Vorgehen:
 #   1. Saison nach Datum sortieren und in der Mitte teilen.
@@ -255,7 +255,7 @@ def buchmacher_vorhersagen(rueckrunde):
 
     Warum Pinnacle? Pinnacle gilt als besonders scharfer Buchmacher mit kleiner
     Marge. Seine Quoten sind ein realistischer Massstab dafuer, was mit sehr
-    viel mehr Information (Verletzungen, Aufstellungen, Form) moeglich ist.
+    viel mehr Information (Verletzungen, Form) moeglich ist.
     """
     quoten = rueckrunde[["PSH", "PSD", "PSA"]].to_numpy()
     roh = 1 / quoten
@@ -336,6 +336,65 @@ def brier_score(p, wahr):
     return np.mean(np.sum((p - wahr) ** 2, axis=1))
 
 
+def log_loss_pro_spiel(p, wahr):
+    """
+    Log-Loss fuer jedes Spiel einzeln, statt als Durchschnitt.
+
+    log_loss() liefert nur den Durchschnitt. Fuer die Unsicherheit
+    brauchen wir aber den Wert jedes einzelnen Spiels. Die Rechnung ist
+    dieselbe (inklusive Untergrenze gegen ln(0)); der Durchschnitt dieser Werte
+    wird unten mit log_loss() abgeglichen.
+    """
+    p_wahrer_ausgang = np.clip(np.sum(p * wahr, axis=1), 1e-15, 1.0)
+    return -np.log(p_wahrer_ausgang)
+
+
+def differenz_mit_unsicherheit(p_1, p_2, wahr):
+    """
+    Wie sicher ist ein Unterschied im Log-Loss zwischen zwei Modellen?
+
+    Vorgehen: Fuer jedes Spiel die Differenz Log-Loss(Modell 1) minus
+    Log-Loss(Modell 2) bilden. Davon den Mittelwert und den Standardfehler:
+
+        Standardfehler = Standardabweichung der Differenzen / Wurzel(Anzahl Spiele)
+        Bereich        = Mittelwert +/- 1.96 * Standardfehler
+
+    Warum gepaart (Spiel fuer Spiel)? Beide Modelle sagen dieselben Spiele
+    vorher. Manche Spiele sind fuer jedes Modell schwer (Ueberraschungen).
+    Vergleicht man pro Spiel, faellt diese gemeinsame Schwierigkeit heraus und
+    uebrig bleibt der echte Unterschied zwischen den Modellen.
+
+    Lesart: negativ = Modell 1 besser, positiv = Modell 2 besser. Enthaelt der
+    Bereich die 0, ist der Unterschied nicht von Zufall zu unterscheiden.
+
+    ACHTUNG, grobe Faustregel und kein formaler Test: Die 1.96 stammen aus der
+    Normalverteilung (ca. 95 %), und es wird angenommen, dass die Spiele
+    voneinander unabhaengig sind. Das stimmt nur ungefaehr - dieselben Teams
+    spielen immer wieder. Der echte Unsicherheitsbereich ist eher etwas breiter.
+    """
+    werte_1 = log_loss_pro_spiel(p_1, wahr)
+    werte_2 = log_loss_pro_spiel(p_2, wahr)
+
+    # Abgleich mit log_loss(): beide muessen dasselbe ergeben.
+    assert np.isclose(np.mean(werte_1), log_loss(p_1, wahr))
+    assert np.isclose(np.mean(werte_2), log_loss(p_2, wahr))
+
+    differenzen = werte_1 - werte_2
+    standardfehler = np.std(differenzen, ddof=1) / np.sqrt(len(differenzen))
+    return np.mean(differenzen), 1.96 * standardfehler
+
+
+def anzahl_remis_tipps(p):
+    """
+    Bei wie vielen Spielen ist Remis der wahrscheinlichste Ausgang?
+
+    Warum interessant? Remis kommt oft vor, ist aber selten der wahrscheinlichste
+    der drei Ausgaenge. Tippt ein Modell nie Remis, liegt es bei jedem echten
+    Remis falsch - das begrenzt die Accuracy, egal wie gut die Prozente sind.
+    """
+    return int(np.sum(np.argmax(p, axis=1) == AUSGAENGE.index("D")))
+
+
 def anzahl_unterschiedlicher_tipps(p_a, p_b):
     """
     Zaehlt, bei wie vielen Spielen zwei Modelle einen ANDEREN Ausgang als
@@ -387,7 +446,7 @@ def drucke_tabelle(split_zeilen, ergebnisse):
     print("Accuracy: hoeher ist besser. Log-Loss und Brier-Score: niedriger ist besser.")
 
 
-def schreibe_markdown(pfad, split_zeilen, ergebnisse):
+def schreibe_markdown(pfad, split_zeilen, ergebnisse, zusatz_zeilen):
     """Schreibt dieselben Ergebnisse als Markdown-Tabelle in eine Datei."""
     # Den Ordner results/ anlegen, falls es ihn noch nicht gibt.
     # exist_ok=True: kein Fehler, wenn er schon existiert.
@@ -413,6 +472,15 @@ def schreibe_markdown(pfad, split_zeilen, ergebnisse):
                   "Ausgangs). Bestraft sichere Fehlprognosen stark. Niedriger ist besser.")
     zeilen.append("- **Brier-Score:** Quadrierter Abstand zwischen Vorhersage und "
                   "Ergebnis ueber Heimsieg/Remis/Auswaertssieg (0 bis 2). Niedriger ist besser.")
+    zeilen.append("")
+    zeilen.append("## Zusatzauswertung")
+    zeilen.append("")
+    for zeile in zusatz_zeilen:
+        zeilen.append(f"- {zeile}")
+    zeilen.append("")
+    zeilen.append("Log-Loss-Differenz: Mittelwert pro Spiel +/- 1,96 Standardfehler. Negativ = "
+                  "Walk-Forward besser. Enthaelt der Bereich die 0, ist der Unterschied nicht "
+                  "von Zufall zu unterscheiden. Grobe Faustregel, kein formaler Test.")
     zeilen.append("")
     zeilen.append("Erzeugt mit `python3 evaluate.py`.")
 
@@ -459,17 +527,30 @@ if __name__ == "__main__":
     split_zeilen = beschreibe_split(hinrunde, rueckrunde)
     drucke_tabelle(split_zeilen, ergebnisse)
 
-    # Zusatzauswertung nur fuer die Konsole: Wie stark aendert Walk-Forward
-    # die Tipps gegenueber dem statischen Modell?
+    # Zusatzauswertung: Wie oft wird Remis getippt, und wie stark aendert
+    # Walk-Forward die Vorhersagen gegenueber dem statischen Modell?
+    # Als Liste von Texten, damit Konsole und Markdown dasselbe zeigen.
     # Neuberechnungen = Anzahl verschiedener Daten in der Rueckrunde, weil
     # poisson_walk_forward_vorhersagen() pro Datum genau einmal rechnet.
-    unterschiede = anzahl_unterschiedlicher_tipps(p_statisch, p_walk_forward)
-    print()
-    print("Zusatzauswertung Walk-Forward:")
-    print(f"  Staerken neu berechnet an {rueckrunde['datum'].nunique()} verschiedenen Tagen")
-    print(f"  Tipp (wahrscheinlichster Ausgang) anders als beim statischen Modell: "
-          f"{unterschiede} von {len(rueckrunde)} Testspielen")
+    anzahl = len(rueckrunde)
+    zusatz_zeilen = []
+    for name, p in vorhersagen.items():
+        zusatz_zeilen.append(f"Remis-Tipps {name}: {anzahl_remis_tipps(p)} von {anzahl}")
 
-    schreibe_markdown(ERGEBNIS_PFAD, split_zeilen, ergebnisse)
+    unterschiede = anzahl_unterschiedlicher_tipps(p_statisch, p_walk_forward)
+    mittel, bereich = differenz_mit_unsicherheit(p_walk_forward, p_statisch, wahr)
+    zusatz_zeilen.append(f"Walk-Forward: Staerken neu berechnet an "
+                         f"{rueckrunde['datum'].nunique()} verschiedenen Tagen")
+    zusatz_zeilen.append(f"Walk-Forward: Tipp (wahrscheinlichster Ausgang) anders als beim "
+                         f"statischen Modell bei {unterschiede} von {anzahl} Spielen")
+    zusatz_zeilen.append(f"Log-Loss-Differenz Walk-Forward minus statisch: "
+                         f"{mittel:+.4f} +/- {bereich:.4f}")
+
+    print()
+    print("Zusatzauswertung:")
+    for zeile in zusatz_zeilen:
+        print(f"  {zeile}")
+
+    schreibe_markdown(ERGEBNIS_PFAD, split_zeilen, ergebnisse, zusatz_zeilen)
     print()
     print(f"Gespeichert in {ERGEBNIS_PFAD}")
