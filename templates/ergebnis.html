@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ergebnis.html = zeigt das Resultat einer Vorhersage an. -->
-<!-- Die Werte (heim, auswaerts, ergebnis) kommen aus der Route /vorhersage. -->
+<!-- Die Werte (heim, auswaerts, ergebnis, datenstand) kommen aus der Route /vorhersage. -->
 <html lang="de">
 <head>
     <meta charset="utf-8">
@@ -32,7 +32,7 @@
                 <td class="zahl">{{ (ergebnis.p_remis * 100) | round(1) }} %</td>
             </tr>
             <tr>
-                <td>Auswaertssieg ({{ auswaerts }})</td>
+                <td>Auswärtssieg ({{ auswaerts }})</td>
                 <td class="zahl">{{ (ergebnis.p_auswaertssieg * 100) | round(1) }} %</td>
             </tr>
         </table>
@@ -56,6 +56,9 @@
 
         <!-- Link zurueck zur Startseite, um ein neues Spiel zu waehlen. -->
         <p><a href="/">&larr; Neue Vorhersage</a></p>
+
+        <!-- Kleiner Hinweis, bis zu welchem Spiel die Daten reichen. -->
+        <p class="datenstand">{{ datenstand }}</p>
     </div>
 </body>
 </html>

@@ -38,16 +38,22 @@
             </select>
 
             <!-- Zweites Dropdown: das Auswaertsteam. Gleiche Liste. -->
-            <label for="auswaerts">Auswaertsteam</label>
+            <!-- Das zweite Team ist vorausgewaehlt, weil sonst beide Dropdowns -->
+            <!-- mit demselben Team starten und ein Klick sofort einen Fehler gibt. -->
+            <!-- loop.index zaehlt die Durchlaeufe der Schleife, beginnend bei 1. -->
+            <label for="auswaerts">Auswärtsteam</label>
             <select name="auswaerts" id="auswaerts">
                 {% for team in teams %}
-                    <option value="{{ team }}">{{ team }}</option>
+                    <option value="{{ team }}"{% if loop.index == 2 %} selected{% endif %}>{{ team }}</option>
                 {% endfor %}
             </select>
 
             <!-- Der Knopf, der das Formular absendet. -->
             <button type="submit">Vorhersage berechnen</button>
         </form>
+
+        <!-- Kleiner Hinweis, bis zu welchem Spiel die Daten reichen. -->
+        <p class="datenstand">{{ datenstand }}</p>
     </div>
 </body>
 </html>

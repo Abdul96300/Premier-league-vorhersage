@@ -1,10 +1,15 @@
 # app.py
 # Hier liegt der WEB-Teil: der Flask-Server mit seinen Routen.
-# Die ganze Mathematik holen wir uns aus model.py - app.py rechnet selbst nichts.
+# Die ganze Mathematik holen wir uns aus model.py, das fertige Modell fuer die
+# laufende Saison aus app_modell.py - app.py rechnet selbst nichts.
+
+import os
 
 from flask import Flask, render_template, request
 
 import model
+from app_modell import AKTUELLE_SAISON, VORSAISON, baue_app_modell
+from backtest_saisons import saison_name
 
 # 1. Die Flask-Anwendung erzeugen.
 #    __name__ sagt Flask, wo es startet (in welcher Datei). Das braucht Flask
@@ -14,12 +19,18 @@ app = Flask(__name__)
 # 2. Beim Start einmalig die Daten laden und das Modell berechnen.
 #    Das muss nur EINMAL passieren, nicht bei jeder Anfrage - die Liga-Staerken
 #    aendern sich ja nicht. Darum steht es hier oben, ausserhalb der Routen.
-spiele = model.lade_spiele("data/E0.csv")
-modell = model.berechne_staerken(spiele)
+#    Folge davon: Nach "python3 lade_daten.py --aktuell" muss die App neu
+#    gestartet werden, damit sie die neuen Spiele kennt.
+#
+#    teams enthaelt nur die 20 Teams der laufenden Saison. Die Schluessel von
+#    modell["staerken"] waeren hier falsch: Dort stehen auch die Absteiger.
+modell, teams, letztes_spiel = baue_app_modell()
 
-# 3. Die Liste aller Teamnamen, alphabetisch sortiert.
-#    Brauchen wir spaeter fuer die Dropdowns; jetzt zum Anzeigen zum Testen.
-teams = sorted(modell["staerken"].keys())
+# 3. Der Hinweis zum Datenstand, der auf beiden Seiten klein angezeigt wird.
+#    So sieht man sofort, ob die Vorhersage auf aktuellen Spielen beruht oder
+#    ob die Daten seit Wochen nicht neu geladen wurden.
+datenstand = (f"Datenstand: {letztes_spiel:%d.%m.%Y}, "
+              f"Saisons {saison_name(VORSAISON)} und {saison_name(AKTUELLE_SAISON)}")
 
 
 # 4. Die erste Route: der Pfad "/" (die Startseite).
@@ -28,10 +39,10 @@ teams = sorted(modell["staerken"].keys())
 @app.route("/")
 def startseite():
     # render_template laedt die Datei templates/index.html, setzt die uebergebenen
-    # Werte ein (hier: teams) und gibt das fertige HTML an den Browser zurueck.
+    # Werte ein (hier: teams und datenstand) und gibt das fertige HTML an den Browser zurueck.
     # "teams=teams" heisst: im Template heisst die Variable "teams" und bekommt
     # den Wert unserer Python-Liste teams.
-    return render_template("index.html", teams=teams)
+    return render_template("index.html", teams=teams, datenstand=datenstand)
 
 
 # 5. Zweite Route: /vorhersage. methods=["POST"] heisst, sie reagiert nur auf
@@ -40,17 +51,37 @@ def startseite():
 def zeige_vorhersage():
     # Die zwei gewaehlten Teams aus dem Formular lesen. Die Schluessel "heim"
     # und "auswaerts" sind genau die name="..."-Attribute der <select>-Felder.
-    heim = request.form["heim"]
-    auswaerts = request.form["auswaerts"]
+    # .get() statt [...]: Fehlt ein Feld, kommt None zurueck, statt dass Flask
+    # die Anfrage mit einer technischen Fehlerseite abbricht.
+    heim = request.form.get("heim")
+    auswaerts = request.form.get("auswaerts")
 
-    # Validierung: Ein Team kann nicht gegen sich selbst spielen.
-    # Ist das der Fall, rechnen wir NICHT, sondern zeigen wieder die Startseite
+    # Validierung in drei Schritten, jeder mit eigener Meldung, damit man weiss,
+    # was man aendern muss:
+    #   1. Beide Felder muessen ausgefuellt sein (None oder leerer Text = fehlt).
+    #   2. Beide Teams muessen in der Teamliste stehen. Ueber die Dropdowns geht
+    #      zwar nichts anderes, aber ein Formular laesst sich auch ohne unsere
+    #      Seite abschicken. Ein unbekannter Name wuerde im Modell zu einem
+    #      Absturz fuehren.
+    #      Geprueft wird gegen teams und nicht gegen das Modell, damit auch
+    #      Absteiger abgelehnt werden.
+    #   3. Ein Team kann nicht gegen sich selbst spielen.
+    fehler = None
+    if not heim or not auswaerts:
+        fehler = "Bitte ein Heimteam und ein Auswärtsteam auswählen."
+    elif heim not in teams or auswaerts not in teams:
+        fehler = "Unbekanntes Team. Bitte zwei Teams aus den Listen auswählen."
+    elif heim == auswaerts:
+        fehler = "Bitte zwei verschiedene Teams auswählen."
+
+    # Stimmt etwas nicht, rechnen wir NICHT, sondern zeigen wieder die Startseite
     # mit einer Fehlermeldung. So bekommt der Nutzer freundlich Bescheid.
-    if heim == auswaerts:
+    if fehler:
         return render_template(
             "index.html",
             teams=teams,
-            fehler="Bitte zwei verschiedene Teams auswaehlen.",
+            datenstand=datenstand,
+            fehler=fehler,
         )
 
     # Die eigentliche Rechnung macht model.py - app.py reicht nur durch.
@@ -62,11 +93,15 @@ def zeige_vorhersage():
         heim=heim,
         auswaerts=auswaerts,
         ergebnis=ergebnis,
+        datenstand=datenstand,
     )
 
 
 # 6. Dieser Block startet den Server, wenn man "python3 app.py" aufruft.
-#    debug=True bedeutet: bei Code-Aenderungen startet der Server automatisch
-#    neu und zeigt im Browser hilfreiche Fehlermeldungen. Nur fuer Entwicklung.
+#    Debug-Modus bedeutet: bei Code-Aenderungen startet der Server automatisch
+#    neu und zeigt im Browser hilfreiche Fehlermeldungen. Nur fuer Entwicklung:
+#    Ueber die Fehlerseite laesst sich Python-Code auf dem Rechner ausfuehren.
+#    Darum ist er normalerweise aus und muss bewusst eingeschaltet werden:
+#        FLASK_DEBUG=1 python3 app.py
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1")

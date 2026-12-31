@@ -128,6 +128,14 @@ th {
     margin-bottom: 8px;
 }
 
+/* --- Hinweis zum Datenstand ---
+   Klein und grau: soll auffindbar sein, aber nicht vom Ergebnis ablenken. */
+.datenstand {
+    margin-top: 24px;
+    font-size: 13px;
+    color: var(--grau-text);
+}
+
 /* --- Zurueck-Link --- */
 a {
     color: var(--gruen);

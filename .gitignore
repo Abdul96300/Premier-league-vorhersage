@@ -5,6 +5,9 @@ venv/
 __pycache__/
 *.pyc
 
+# Lokale Einstellungen und API-Keys (geheim, duerfen nie ins Repo)
+.env
+
 # macOS-Systemdatei
 .DS_Store
 
