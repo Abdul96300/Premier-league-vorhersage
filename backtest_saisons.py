@@ -269,12 +269,80 @@ def trainingsspiele(alle_spiele, datum, saison, fenster):
     return bisher
 
 
-def anzahl_spiele_im_training(training, team):
-    """Wie viele Spiele (heim und auswaerts) hat ein Team im Trainingsfenster?"""
-    return int(((training["HomeTeam"] == team) | (training["AwayTeam"] == team)).sum())
+def berechne_staerken_gewichtet(spiele, gewichte):
+    """
+    Wie model.berechne_staerken(), nur dass nicht jedes Spiel gleich viel zaehlt.
+    Wird von zeitgewichtung.py benutzt, der Backtest in dieser Datei nicht.
+
+    spiele:   Tabelle im Modellformat (heim, auswaerts, heimtore, auswaertstore)
+    gewichte: eine Zahl pro Spiel, gleiche Reihenfolge und Zeilennummern
+
+    Die Idee: Ein Durchschnitt ist "Summe der Tore / Anzahl der Spiele".
+    Daraus wird
+        Summe von (Gewicht * Tore) / Summe der Gewichte.
+    Ein Spiel mit Gewicht 0.5 zaehlt also wie ein halbes Spiel - im Zaehler UND
+    im Nenner. Nur die Tore zu gewichten waere falsch: Dann haette ein Team mit
+    vielen alten Spielen scheinbar weniger Tore geschossen.
+
+    Warum auch die Liga-Durchschnitte? Eine Staerke ist das Verhaeltnis von
+    Team-Schnitt zu Liga-Schnitt. Beide muessen sich auf denselben Zeitraum
+    beziehen. Fallen in der Liga insgesamt mehr Tore als frueher, saehe sonst
+    jedes Team mit aktuellen Spielen wie ein starker Angriff aus.
+
+    Mit allen Gewichten = 1 kommt exakt model.berechne_staerken() heraus.
+    zeitgewichtung.py prueft das bei jedem Start.
+    """
+    # Gewichtete Tore einmal ausrechnen, danach werden sie nur noch summiert.
+    heimtore = spiele["heimtore"] * gewichte
+    auswaertstore = spiele["auswaertstore"] * gewichte
+
+    # --- 1. Liga-Durchschnitte (Heim und Auswaerts getrennt) ---
+    summe_gewichte = gewichte.sum()      # ersetzt die Anzahl der Spiele
+    liga_heim_schnitt = heimtore.sum() / summe_gewichte
+    liga_auswaerts_schnitt = auswaertstore.sum() / summe_gewichte
+
+    # Tore pro Team und Spiel: 2 Teams pro Spiel, deshalb Faktor 2 (wie model.py).
+    liga_schnitt_pro_team = (heimtore.sum() + auswaertstore.sum()) / (2 * summe_gewichte)
+
+    # --- 2. Angriffs- und Abwehrstaerke pro Team ---
+    staerken = {}
+    for team in sorted(spiele["heim"].unique()):
+        # True/False pro Spiel: War das Team Heim- bzw. Auswaertsteam?
+        ist_heim = spiele["heim"] == team
+        ist_auswaerts = spiele["auswaerts"] == team
+
+        geschossen = heimtore[ist_heim].sum() + auswaertstore[ist_auswaerts].sum()
+        kassiert = auswaertstore[ist_heim].sum() + heimtore[ist_auswaerts].sum()
+        gespielt = gewichte[ist_heim].sum() + gewichte[ist_auswaerts].sum()
+
+        staerken[team] = {
+            "angriff": (geschossen / gespielt) / liga_schnitt_pro_team,
+            "abwehr": (kassiert / gespielt) / liga_schnitt_pro_team,
+        }
+
+    # Gleicher Aufbau wie in model.py, damit model.vorhersage() damit umgehen kann.
+    return {
+        "liga_heim_schnitt": liga_heim_schnitt,
+        "liga_auswaerts_schnitt": liga_auswaerts_schnitt,
+        "staerken": staerken,
+    }
 
 
-def ergaenze_aufsteiger(modell_heute, training, aufsteiger, absteiger, spiele_heute):
+def anzahl_spiele_im_training(training, team, gewichte=None):
+    """
+    Wie viele Spiele (heim und auswaerts) hat ein Team im Trainingsfenster?
+
+    Mit gewichte wird stattdessen die Summe der Gewichte dieser Spiele
+    zurueckgegeben: Zwei Spiele mit Gewicht 0.5 zaehlen wie eines.
+    """
+    spielt_mit = (training["HomeTeam"] == team) | (training["AwayTeam"] == team)
+    if gewichte is None:
+        return int(spielt_mit.sum())
+    return gewichte[spielt_mit].sum()
+
+
+def ergaenze_aufsteiger(modell_heute, training, aufsteiger, absteiger, spiele_heute,
+                        gewichte=None):
     """
     Passt die Staerken der Aufsteiger im Staerke-Dictionary an. Gibt zurueck,
     wie oft ein Team ganz ohne eigene Staerke den reinen Ersatzwert bekam
@@ -315,6 +383,13 @@ def ergaenze_aufsteiger(modell_heute, training, aufsteiger, absteiger, spiele_he
     nicht vorhanden. In Fenster B kann ein Aufsteiger auch Spiele aus
     frueheren Erstliga-Jahren haben (z.B. Leeds 2021-23); die zaehlen bei n mit.
 
+    Mit gewichte (nur bei der Zeitgewichtung) ist n die Summe der Gewichte statt
+    der Anzahl Spiele. Begruendung: n steht dafuer, wie viel man ueber das Team
+    WEISS. Leeds hat 2025 zwar 76 alte Spiele im Training, aber wenn die kaum noch
+    Gewicht haben, beruht die eigene Staerke in Wahrheit auf wenigen neuen
+    Spielen. Mit n = 76 wuerde man ihr trotzdem fast voll vertrauen, und der
+    Schutz gegen Zufallswerte am Saisonanfang waere ausgehebelt.
+
     Warum hier und nicht in model.py? model.py soll unveraendert bleiben (die
     App benutzt es). Das Dictionary, das berechne_staerken() zurueckgibt, wird
     hier nur nachtraeglich angepasst.
@@ -334,7 +409,7 @@ def ergaenze_aufsteiger(modell_heute, training, aufsteiger, absteiger, spiele_he
     # Shrinkage fuer Aufsteiger, die schon eine eigene Staerke haben.
     for team in aufsteiger:
         if team in staerken:
-            n = anzahl_spiele_im_training(training, team)
+            n = anzahl_spiele_im_training(training, team, gewichte)
             for art in ["angriff", "abwehr"]:
                 eigene_staerke = staerken[team][art]
                 staerken[team][art] = ((n * eigene_staerke + SHRINKAGE_K * ersatzwert[art])
@@ -417,7 +492,7 @@ def walk_forward_saison(alle_spiele, saison):
 # 4. Bewertung
 # ---------------------------------------------------------------------------
 
-def nur_spiele_mit_quoten(testspiele, vorhersagen):
+def nur_spiele_mit_quoten(testspiele, vorhersagen, modelle=MODELLE):
     """
     Behaelt nur die Spiele, fuer die Pinnacle-Quoten vorliegen - und zwar fuer
     ALLE Modelle gleich.
@@ -430,7 +505,7 @@ def nur_spiele_mit_quoten(testspiele, vorhersagen):
     wahr = tatsaechliche_ausgaenge(testspiele)[maske]
 
     gefiltert = {}
-    for name in MODELLE:
+    for name in modelle:
         p = vorhersagen[name][maske]
         # Wie in evaluate.py: Jede Zeile muss eine vollstaendige Verteilung sein.
         assert np.allclose(p.sum(axis=1), 1.0), f"{name}: Zeilen summieren nicht zu 1"
@@ -507,10 +582,10 @@ def anzahl_unter_einem_prozent(p, wahr):
     return int(np.sum(p_wahrer_ausgang < 0.01))
 
 
-def tabellenzeilen(bezeichnung, wahr, vorhersagen):
+def tabellenzeilen(bezeichnung, wahr, vorhersagen, modelle=MODELLE):
     """Kennzahlen aller Modelle fuer eine Saison (oder alle zusammen)."""
     zeilen = []
-    for name in MODELLE:
+    for name in modelle:
         p = vorhersagen[name]
         zeilen.append((bezeichnung, name, len(wahr),
                        accuracy(p, wahr), log_loss(p, wahr), brier_score(p, wahr),
@@ -525,9 +600,8 @@ def unsicherheits_text(titel, mittel, bereich):
     return f"{titel}: {mittel:+.4f} +/- {bereich:.4f} ({lesart})"
 
 
-def drucke_ergebnisse(zeilen, ersatz_texte, unsicherheit_texte):
-    print("Walk-Forward-Backtest")
-    print("=" * 72)
+def drucke_tabelle(zeilen):
+    """Kennzahlen-Tabelle fuer die Konsole, mit Leerzeile zwischen den Saisons."""
     print(f"{'Saison':<9}{'Modell':<34}{'Spiele':>7}{'Accuracy':>10}{'Log-Loss':>10}"
           f"{'Brier':>8}{'<1%':>6}")
     vorherige_saison = None
@@ -540,6 +614,12 @@ def drucke_ergebnisse(zeilen, ersatz_texte, unsicherheit_texte):
     print()
     print("Accuracy: hoeher ist besser. Log-Loss und Brier-Score: niedriger ist besser.")
     print("<1%: Anzahl Spiele, bei denen das Modell dem echten Ausgang unter 1 % gab.")
+
+
+def drucke_ergebnisse(zeilen, ersatz_texte, unsicherheit_texte):
+    print("Walk-Forward-Backtest")
+    print("=" * 72)
+    drucke_tabelle(zeilen)
     print()
     print("Reiner Ersatzwert benutzt, Team ganz ohne eigene Staerke (Anzahl Team-Einsaetze):")
     for text in ersatz_texte:
@@ -549,6 +629,21 @@ def drucke_ergebnisse(zeilen, ersatz_texte, unsicherheit_texte):
     print("(negativ = erstes Modell besser; grobe Faustregel, kein formaler Test):")
     for text in unsicherheit_texte:
         print(f"  {text}")
+
+
+def markdown_tabelle(zeilen):
+    """Dieselbe Tabelle als Liste von Markdown-Zeilen."""
+    md = []
+    md.append("| Saison | Modell | Spiele | Accuracy | Log-Loss | Brier-Score | P(echt) < 1 % |")
+    md.append("|---|---|---:|---:|---:|---:|---:|")
+    for saison, name, anzahl, acc, ll, bs, unter_1 in zeilen:
+        md.append(f"| {saison} | {name} | {anzahl} | {acc * 100:.1f} % | {ll:.3f} | "
+                  f"{bs:.3f} | {unter_1} |")
+    md.append("")
+    md.append("Accuracy: hoeher ist besser. Log-Loss und Brier-Score: niedriger ist besser. "
+              "P(echt) < 1 %: Anzahl Spiele, bei denen das Modell dem echten Ausgang "
+              "weniger als 1 % gab.")
+    return md
 
 
 def schreibe_markdown(pfad, zeilen, ersatz_texte, unsicherheit_texte, ausgelassen_texte):
@@ -579,15 +674,7 @@ def schreibe_markdown(pfad, zeilen, ersatz_texte, unsicherheit_texte, ausgelasse
     for text in ausgelassen_texte:
         md.append(f"- {text}")
     md.append("")
-    md.append("| Saison | Modell | Spiele | Accuracy | Log-Loss | Brier-Score | P(echt) < 1 % |")
-    md.append("|---|---|---:|---:|---:|---:|---:|")
-    for saison, name, anzahl, acc, ll, bs, unter_1 in zeilen:
-        md.append(f"| {saison} | {name} | {anzahl} | {acc * 100:.1f} % | {ll:.3f} | "
-                  f"{bs:.3f} | {unter_1} |")
-    md.append("")
-    md.append("Accuracy: hoeher ist besser. Log-Loss und Brier-Score: niedriger ist besser. "
-              "P(echt) < 1 %: Anzahl Spiele, bei denen das Modell dem echten Ausgang "
-              "weniger als 1 % gab.")
+    md.extend(markdown_tabelle(zeilen))
     md.append("")
     md.append("**Reiner Ersatzwert benutzt**, Team ganz ohne eigene Staerke (Anzahl Team-Einsaetze):")
     md.append("")
