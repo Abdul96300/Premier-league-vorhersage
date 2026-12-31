@@ -40,10 +40,24 @@ kann ich so jede Zahl bis zur Formel zurückverfolgen und erklären.
 - **Flask** für Server und Routing
 - **pandas** und **numpy** für die Daten
 - **Jinja-Templates** mit handgeschriebenem CSS, ohne Tailwind oder Bootstrap
+- **pytest** für die Tests
 
-Die Logik in `model.py` ist von der Web-Schicht in `app.py` getrennt. Das
-Modell weiß nichts von Flask und lässt sich allein testen. Dazwischen baut
-`app_modell.py` aus den Daten der laufenden Saison das Modell für die App.
+## Projektaufbau
+
+| Datei | Aufgabe |
+|---|---|
+| `app.py` | Flask-Server mit den beiden Seiten |
+| `app_modell.py` | baut das Modell für die laufende Saison |
+| `model.py` | Stärken, Aufsteiger-Mischung und Poisson-Vorhersage |
+| `daten.py` | liest die CSV-Dateien ein und bereitet sie auf |
+| `kennzahlen.py` | Accuracy, Log-Loss und Brier-Score |
+| `lade_daten.py` | lädt die Daten herunter |
+| `evaluate.py`, `backtest_saisons.py`, `zeitgewichtung.py` | die drei Backtests |
+| `tests/` | automatische Tests |
+
+Das Modell weiß nichts von Flask und lässt sich allein testen. App und Backtests
+rechnen mit denselben Funktionen aus `model.py` und `daten.py`. Die App benutzt
+also genau das Verfahren, das im Backtest geprüft wurde.
 
 ## Daten
 
@@ -73,14 +87,26 @@ Neue Ergebnisse der laufenden Saison laden:
 python3 lade_daten.py --aktuell
 ```
 
-Das lädt nur die Saison 2026/27 neu. Die alten Saisons bleiben unberührt, damit
-sich die Backtest-Ergebnisse nicht ändern. Ohne `--aktuell` werden alle Saisons
-geladen. Danach die App neu starten, weil sie die Daten nur beim Start einliest.
-Am Saisonanfang startet sie erst, wenn alle 20 Teams mindestens ein Spiel in
-den Daten haben.
+Das lädt nur die Saison 2026/27 neu. Ohne `--aktuell` werden zusätzlich fehlende
+alte Saisons geladen. Schon vorhandene bleiben unberührt, damit sich die
+Backtest-Ergebnisse nicht ändern. Nur `python3 lade_daten.py --alle` lädt
+wirklich alles neu. Danach die App neu starten, weil sie die Daten nur beim
+Start einliest. Am Saisonanfang startet sie erst, wenn alle 20 Teams mindestens
+ein Spiel in den Daten haben.
 
 Der Debug-Modus ist normalerweise aus. Für die Entwicklung:
 `FLASK_DEBUG=1 python3 app.py`
+
+## Tests
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+pytest
+```
+
+Die Tests rechnen kleine, von Hand nachrechenbare Beispiele durch und
+kontrollieren unter anderem, dass kein Backtest Spiele aus der Zukunft benutzt.
+Sie laden nichts herunter und ändern nichts in `data/` oder `results/`.
 
 ## Bekannte Eigenschaft
 
