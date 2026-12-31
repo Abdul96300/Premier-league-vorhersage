@@ -21,9 +21,11 @@ Aufsteiger haben am Saisonanfang kaum Spiele in den Daten. Ihre Stärke wird
 deshalb mit dem Durchschnitt der Absteiger gemischt, genau wie im
 [Backtest über mehrere Saisons](#backtest-über-mehrere-saisons).
 
-Ich habe **bewusst kein scikit-learn** oder ML-Framework benutzt. Tore sind
-Zähldaten, und die Poisson-Verteilung ist genau dafür gemacht. Außerdem
-kann ich so jede Zahl bis zur Formel zurückverfolgen und erklären.
+Für die App benutze ich **bewusst kein scikit-learn** oder ML-Framework. Tore
+sind Zähldaten, und die Poisson-Verteilung ist genau dafür gemacht. Außerdem
+kann ich so jede Zahl bis zur Formel zurückverfolgen und erklären. Ob eine
+logistische Regression besser wäre, habe ich
+[getestet](#hilft-machine-learning-scikit-learn).
 
 ### Modellannahmen
 
@@ -39,6 +41,7 @@ kann ich so jede Zahl bis zur Formel zurückverfolgen und erklären.
 - **Python 3**
 - **Flask** für Server und Routing
 - **pandas** und **numpy** für die Daten
+- **scikit-learn** nur für einen Modellvergleich, die App braucht es nicht
 - **Jinja-Templates** mit handgeschriebenem CSS, ohne Tailwind oder Bootstrap
 - **pytest** für die Tests
 
@@ -53,6 +56,7 @@ kann ich so jede Zahl bis zur Formel zurückverfolgen und erklären.
 | `kennzahlen.py` | Accuracy, Log-Loss und Brier-Score |
 | `lade_daten.py` | lädt die Daten herunter |
 | `evaluate.py`, `backtest_saisons.py`, `zeitgewichtung.py` | die drei Backtests |
+| `ml_modell.py` | vergleicht eine logistische Regression mit dem Poisson-Modell |
 | `tests/` | automatische Tests |
 
 Das Modell weiß nichts von Flask und lässt sich allein testen. App und Backtests
@@ -68,7 +72,8 @@ ein API-Key ist nicht nötig.
 - **App:** Vorsaison 2025/26 und laufende Saison 2026/27. Den Datenstand zeigt
   die App unten auf der Seite an.
 - **Erster Backtest (`evaluate.py`):** weiterhin die Saison 2023/24.
-- **Backtest über mehrere Saisons und Zeitgewichtung:** 2021/22 bis 2025/26.
+- **Backtest über mehrere Saisons, Zeitgewichtung und scikit-learn:** 2021/22
+  bis 2025/26.
 
 ## Lokal starten
 
@@ -227,3 +232,35 @@ als eine bessere Gewichtung.
 
 Reproduzieren: `python3 zeitgewichtung.py` (Ergebnis in
 `results/zeitgewichtung.md`).
+
+## Hilft Machine Learning? (scikit-learn)
+
+Mit `ml_modell.py` teste ich, ob eine logistische Regression besser vorhersagt
+als mein Poisson-Modell. Sie bekommt dessen Wahrscheinlichkeiten und zusätzlich
+die Form beider Teams: Tordifferenz und Differenz der Schüsse aufs Tor aus den
+letzten 10 Spielen. Merkmalsgruppe und Regularisierung habe ich nur auf der
+Saison 2023/24 ausgewählt, aus zehn vorab festgelegten Kombinationen. Die
+gewählte Kombination sagt dann 2024/25 und 2025/26 vorher.
+
+| Modell (590 Spiele) | Accuracy | Log-Loss | Brier-Score |
+|---|---:|---:|---:|
+| Basislinie | 42,4 % | 1,079 | 0,653 |
+| Poisson, zeitgewichtet (H = 540) | 51,2 % | 0,991 | 0,593 |
+| Logistische Regression | 52,0 % | 0,995 | 0,594 |
+| Buchmacher (Pinnacle) | 53,4 % | 0,977 | 0,583 |
+
+**Ergebnis:** Die Regression ist nicht besser als das Poisson-Modell. Ihr
+Log-Loss ist im Mittel um 0,0034 ± 0,0146 höher, also minimal schlechter und im
+Bereich des Zufalls. Hinter Pinnacle liegt sie messbar zurück (0,0177 ± 0,0147
+höher). Die Bereiche sind ± 1,96 Standardfehler, eine grobe Faustregel und kein
+formaler Test. Auch bei der Auswahl auf 2023/24 lag sie hinter dem
+Poisson-Modell (0,9434 gegen 0,9275), das dort allerdings einen kleinen Vorteil
+hat, weil ich seine Halbwertszeit auf derselben Saison gewählt habe. Die App
+benutzt deshalb weiter das Poisson-Modell.
+
+**Einschränkung:** 2024/25 und 2025/26 kannte ich schon aus den früheren
+Backtests. Der echte Test steht noch aus: Die Saison 2026/27 werte ich erst am
+Ende einmal aus.
+
+Reproduzieren: `pip install -r requirements.txt -r requirements-dev.txt`, dann
+`python3 ml_modell.py` (Ergebnis in `results/ml_modell.md`).
