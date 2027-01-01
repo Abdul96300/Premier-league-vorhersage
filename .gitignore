@@ -8,6 +8,9 @@ __pycache__/
 # Lokale Einstellungen und API-Keys (geheim, duerfen nie ins Repo)
 .env
 
+# Echte Vereinswappen (geschuetzte Marken, nur fuer den eigenen Rechner)
+static/wappen/
+
 # macOS-Systemdatei
 .DS_Store
 

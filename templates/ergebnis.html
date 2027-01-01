@@ -1,15 +1,22 @@
 <!DOCTYPE html>
 <!-- ergebnis.html = zeigt das Resultat einer Vorhersage an. -->
 <!-- Die Werte (heim, auswaerts, ergebnis, datenstand) kommen aus zeige_ergebnis() in app.py. -->
+{% from "abzeichen.html" import zeige_abzeichen %}
 <html lang="de">
 <head>
     <meta charset="utf-8">
+    <!-- Ohne diese Zeile rechnen Handys mit einer breiten Seite und zeigen alles winzig. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Vorhersage: {{ heim }} - {{ auswaerts }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
     <div class="inhalt">
-        <h1>{{ heim }} <span style="color:#6b7177;">gegen</span> {{ auswaerts }}</h1>
+        <h1>
+            <span class="zusammen">{{ zeige_abzeichen(heim) }} {{ heim }}</span>
+            <span style="color:#6b7177;">gegen</span>
+            <span class="zusammen">{{ zeige_abzeichen(auswaerts) }} {{ auswaerts }}</span>
+        </h1>
 
         <!-- Nur nach einer Frage in eigenen Worten: So sieht man sofort, wenn das -->
         <!-- Sprachmodell Teams verwechselt oder Heim und Auswaerts vertauscht hat. -->
@@ -30,7 +37,7 @@
         <h2>Wahrscheinlichkeiten</h2>
         <table>
             <tr>
-                <td>Heimsieg ({{ heim }})</td>
+                <td>{{ zeige_abzeichen(heim) }} Heimsieg ({{ heim }})</td>
                 <td class="zahl">{{ (ergebnis.p_heimsieg * 100) | round(1) }} %</td>
             </tr>
             <tr>
@@ -38,7 +45,7 @@
                 <td class="zahl">{{ (ergebnis.p_remis * 100) | round(1) }} %</td>
             </tr>
             <tr>
-                <td>Auswärtssieg ({{ auswaerts }})</td>
+                <td>{{ zeige_abzeichen(auswaerts) }} Auswärtssieg ({{ auswaerts }})</td>
                 <td class="zahl">{{ (ergebnis.p_auswaertssieg * 100) | round(1) }} %</td>
             </tr>
         </table>

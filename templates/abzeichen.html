@@ -1,0 +1,12 @@
+{# abzeichen.html = ein Macro, also eine Funktion fuer HTML. Start- und #}
+{# Ergebnisseite benutzen es beide, darum steht das HTML nur einmal hier. #}
+{# Der Teamname steht immer als Text daneben. Darum ist das Bild fuer #}
+{# Screenreader ausgeblendet, sonst wuerden sie jedes Team doppelt vorlesen. #}
+{% macro zeige_abzeichen(team) %}
+{%- set a = abzeichen_fuer(team) -%}
+{%- if a.wappen -%}
+<img class="wappen" src="{{ url_for('static', filename=a.wappen) }}" alt="">
+{%- else -%}
+<span class="abzeichen" aria-hidden="true" style="background-color: {{ a.flaeche }}; color: {{ a.schrift }}; border-color: {{ a.rand }}">{{ a.kuerzel }}</span>
+{%- endif -%}
+{% endmacro %}

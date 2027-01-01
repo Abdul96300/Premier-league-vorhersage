@@ -51,7 +51,8 @@ h2 {
 }
 
 /* --- Formular --- */
-label {
+label,
+legend {
     display: block;           /* jedes Label in eigene Zeile */
     margin-top: 16px;
     margin-bottom: 4px;
@@ -59,7 +60,6 @@ label {
     color: var(--grau-text);
 }
 
-select,
 input[type="text"] {
     width: 100%;
     box-sizing: border-box;   /* sonst ragt das Textfeld um den Innenabstand hinaus */
@@ -68,6 +68,114 @@ input[type="text"] {
     border: 1px solid var(--linie);
     border-radius: 4px;       /* nur leicht abgerundet, nicht uebertrieben */
     background-color: var(--weiss);
+}
+
+/* --- Teamauswahl ---
+   Ein Raster aus Radio-Buttons, weil Dropdowns keine Bilder zeigen koennen. */
+fieldset {
+    border: none;             /* der Standardrahmen waere hier zu unruhig */
+    margin: 20px 0 0;         /* Abstand zwischen Heim- und Auswaertsteam */
+    padding: 0;
+}
+
+legend {
+    margin-top: 0;            /* den Abstand nach oben macht schon das fieldset */
+    padding: 0;               /* sonst steht der Titel leicht eingerueckt */
+}
+
+.teamraster {
+    display: grid;
+    /* So viele Spalten, wie mit mindestens 155px passen: vier bei voller
+       Breite, in einem schmalen Fenster automatisch weniger. Bei weniger
+       Platz braeuchte ein langer Name fett gedruckt eine zweite Zeile. */
+    grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+    gap: 6px;
+}
+
+.team {
+    position: relative;       /* Bezugspunkt fuer den unsichtbaren Radio-Button */
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 6px 8px;
+    color: var(--anthrazit);
+    background-color: var(--weiss);
+    border: 1px solid var(--linie);
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+/* Nur durchsichtig und nicht display: none, sonst waere die Auswahl per
+   Tastatur nicht mehr erreichbar. Der Button fuellt das ganze Feld, damit
+   Screenreader das Feld umranden und nicht nur eine kleine Ecke. */
+.team input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.team:hover {
+    border-color: var(--gruen);
+}
+
+/* Der Schatten verdoppelt den Rand nach innen. Ein dickerer Rand wuerde die
+   Nachbarfelder beim Auswaehlen verschieben. */
+.team:has(input:checked) {
+    border-color: var(--gruen);
+    box-shadow: inset 0 0 0 1px var(--gruen);
+    background-color: #e8f2ec;
+    font-weight: 600;
+}
+
+/* Zeigt bei Bedienung per Tastatur, wo man gerade ist. */
+.team:has(input:focus-visible) {
+    outline: 3px solid var(--anthrazit);
+    outline-offset: 1px;
+}
+
+/* Im Kontrastmodus von Windows ersetzt der Browser unsere Farben. Damit die
+   Auswahl sichtbar bleibt, bekommt sie dort die Markierungsfarbe des Systems. */
+@media (forced-colors: active) {
+    .team:has(input:checked) {
+        border: 3px solid Highlight;
+        padding: 4px 6px;     /* gleicht den dickeren Rand aus */
+    }
+}
+
+/* --- Abzeichen und Wappen ---
+   Gleich gross, damit nichts springt, wenn nur manche Wappen vorhanden sind. */
+.abzeichen,
+.wappen {
+    display: inline-block;
+    box-sizing: border-box;
+    flex: none;               /* im Raster nicht zusammendruecken lassen */
+    width: 32px;
+    height: 32px;
+    vertical-align: middle;
+}
+
+/* Die Farben stehen im HTML, weil sie fuer jedes Team anders sind. */
+.abzeichen {
+    border: 2px solid;
+    border-radius: 6px 6px 14px 14px;   /* unten runder, wie ein Schild */
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 26px;
+    text-align: center;
+}
+
+.wappen {
+    object-fit: contain;      /* nicht quadratische Wappen nicht verzerren */
+}
+
+/* Haelt Abzeichen und Teamname in der Ueberschrift in derselben Zeile. */
+.zusammen {
+    white-space: nowrap;
 }
 
 button {

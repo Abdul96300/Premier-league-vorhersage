@@ -46,7 +46,7 @@ def sende(**formular):
 def test_startseite():
     antwort = app.app.test_client().get("/")
     assert antwort.status_code == 200
-    assert f'<option value="{HEIM}">' in antwort.text
+    assert f'name="heim" value="{HEIM}" checked' in antwort.text
     assert "Datenstand:" in antwort.text
 
 
@@ -102,10 +102,10 @@ def test_ohne_key_kein_fragefeld():
     assert antwort.status_code == 200
     assert "kein API-Key" in antwort.text
     assert FRAGEFELD not in antwort.text
-    assert f'<option value="{HEIM}">' in antwort.text
+    assert f'name="heim" value="{HEIM}" checked' in antwort.text
 
 
-def test_nach_einem_dropdown_fehler_bleibt_das_fragefeld(monkeypatch):
+def test_nach_einem_auswahl_fehler_bleibt_das_fragefeld(monkeypatch):
     ersetze_dienst(monkeypatch, antwort_mit(""))
     antwort = sende(heim=HEIM, auswaerts=HEIM)
     assert "zwei verschiedene Teams" in antwort.text
@@ -121,15 +121,15 @@ def test_mit_key_fragefeld_und_hinweis(monkeypatch):
 
 # Beide Richtungen: Waeren Heim und Auswaerts vertauscht, fiele es hier auf.
 @pytest.mark.parametrize("heim, auswaerts", [("Arsenal", "Chelsea"), ("Chelsea", "Arsenal")])
-def test_frage_liefert_dieselben_zahlen_wie_die_dropdowns(monkeypatch, heim, auswaerts):
+def test_frage_liefert_dieselben_zahlen_wie_die_auswahl(monkeypatch, heim, auswaerts):
     ersetze_dienst(monkeypatch, antwort_mit(teams_json(heim, auswaerts)))
     antwort = stelle("Egal, die Antwort ist vorgegeben")
     assert f"Verstanden als: {heim} (Heim) gegen {auswaerts} (Auswärts)" in antwort.text
 
-    dropdowns = sende(heim=heim, auswaerts=auswaerts)
-    assert ab_den_toren(antwort) == ab_den_toren(dropdowns)
+    auswahl = sende(heim=heim, auswaerts=auswaerts)
+    assert ab_den_toren(antwort) == ab_den_toren(auswahl)
     assert ab_den_toren(antwort) != ab_den_toren(sende(heim=auswaerts, auswaerts=heim))
-    assert "Verstanden als" not in dropdowns.text
+    assert "Verstanden als" not in auswahl.text
 
 
 @pytest.mark.parametrize("frage, meldung", [
@@ -172,7 +172,7 @@ def test_nach_einem_fehler_bleibt_die_frage_stehen(monkeypatch, dienst, meldung)
     assert antwort.status_code == 200
     assert meldung in antwort.text
     assert 'value="Bayern gegen Arsenal"' in antwort.text
-    assert f'<option value="{HEIM}">' in antwort.text
+    assert f'name="heim" value="{HEIM}" checked' in antwort.text
 
 
 def test_html_in_der_frage_wird_maskiert(monkeypatch):

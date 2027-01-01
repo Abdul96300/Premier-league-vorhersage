@@ -1,0 +1,25 @@
+# Laesst die Tests bei jedem Push auf einem frischen Rechner von GitHub laufen.
+# So faellt auf, wenn etwas nur auf meinem Mac funktioniert, zum Beispiel weil
+# ein Paket in den requirements-Dateien fehlt.
+name: Tests
+
+on: push
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      # Der Rechner startet leer, deshalb zuerst den Code aus dem Repo holen.
+      - uses: actions/checkout@v7
+
+      # Dieselbe Python-Version wie lokal, damit Unterschiede nicht daran liegen.
+      # In Anfuehrungszeichen, weil YAML sonst eine Zahl liest (3.10 waere 3.1).
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # Beide Dateien, weil pytest und scikit-learn nicht zur App gehoeren.
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+
+      # Ein API-Key ist nicht noetig, die Tests fragen kein LLM.
+      - run: pytest

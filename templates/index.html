@@ -4,9 +4,12 @@
 <!-- sondern Jinja: damit setzt Flask hier Python-Werte ein. -->
 <!-- Achtung: Jinja durchsucht die GANZE Datei nach seinen Klammern, -->
 <!-- auch in HTML-Kommentaren - darum hier keine echten Klammern als Beispiel. -->
+{% from "abzeichen.html" import zeige_abzeichen %}
 <html lang="de">
 <head>
     <meta charset="utf-8">
+    <!-- Ohne diese Zeile rechnen Handys mit einer breiten Seite und zeigen alles winzig. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Premier-League-Vorhersage</title>
     <!-- url_for('static', ...) baut den korrekten Pfad zum static-Ordner. -->
     <!-- Besser als ein fester Pfad "/static/...", weil Flask das selbst loest. -->
@@ -26,27 +29,29 @@
         <!-- "action" = wohin geschickt wird, "method" = wie (POST = Daten senden). -->
         <form action="/vorhersage" method="post">
 
-            <!-- Erstes Dropdown: das Heimteam. -->
-            <!-- name="heim" ist der Schluessel, unter dem der Server den Wert spaeter liest. -->
-            <label for="heim">Heimteam</label>
-            <select name="heim" id="heim">
-                <!-- Die Schleife laeuft ueber alle Teamnamen, die die Route uebergibt, -->
-                <!-- und erzeugt fuer jedes Team eine Auswahl-Zeile (option). -->
-                {% for team in teams %}
-                    <option value="{{ team }}">{{ team }}</option>
-                {% endfor %}
-            </select>
-
-            <!-- Zweites Dropdown: das Auswaertsteam. Gleiche Liste. -->
-            <!-- Das zweite Team ist vorausgewaehlt, weil sonst beide Dropdowns -->
-            <!-- mit demselben Team starten und ein Klick sofort einen Fehler gibt. -->
-            <!-- loop.index zaehlt die Durchlaeufe der Schleife, beginnend bei 1. -->
-            <label for="auswaerts">Auswärtsteam</label>
-            <select name="auswaerts" id="auswaerts">
-                {% for team in teams %}
-                    <option value="{{ team }}"{% if loop.index == 2 %} selected{% endif %}>{{ team }}</option>
-                {% endfor %}
-            </select>
+            <!-- Ein Dropdown kann in den meisten Browsern keine Bilder zeigen. Darum -->
+            <!-- ist jedes Team ein Radio-Button: Davon ist pro Gruppe immer genau einer -->
+            <!-- gewaehlt, und der Browser kann sie schon per Tastatur bedienen -->
+            <!-- (Tab wechselt die Gruppe, die Pfeiltasten das Team). -->
+            <!-- Die aeussere Schleife baut dasselbe Raster fuer Heim und Auswaerts. -->
+            <!-- feld ist der Schluessel, unter dem der Server den Wert spaeter liest. -->
+            {% for feld, titel in [("heim", "Heimteam"), ("auswaerts", "Auswärtsteam")] %}
+                <!-- Vorausgewaehlt sind das erste Team (Heim) und das zweite (Auswaerts), -->
+                <!-- weil sonst ein Klick auf den Knopf sofort einen Fehler gibt. -->
+                {% set vorauswahl = teams[loop.index0] %}
+                <fieldset>
+                    <legend>{{ titel }}</legend>
+                    <div class="teamraster">
+                        {% for team in teams %}
+                            <label class="team">
+                                <input type="radio" name="{{ feld }}" value="{{ team }}"{% if team == vorauswahl %} checked{% endif %}>
+                                {{ zeige_abzeichen(team) }}
+                                <span>{{ team }}</span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+            {% endfor %}
 
             <!-- Der Knopf, der das Formular absendet. -->
             <button type="submit">Vorhersage berechnen</button>

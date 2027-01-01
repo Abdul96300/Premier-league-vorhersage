@@ -10,6 +10,7 @@ from flask import Flask, render_template, request
 
 import llm
 import model
+from abzeichen import abzeichen_fuer
 from app_modell import AKTUELLE_SAISON, VORSAISON, baue_app_modell
 from daten import saison_name
 
@@ -17,6 +18,10 @@ from daten import saison_name
 #    __name__ sagt Flask, wo es startet (in welcher Datei). Das braucht Flask
 #    intern, um z.B. spaeter die templates/ und static/ Ordner zu finden.
 app = Flask(__name__)
+
+# Macht die Funktion in allen Templates bekannt. So muss nicht jede Route die
+# Abzeichen selbst heraussuchen und uebergeben.
+app.jinja_env.globals["abzeichen_fuer"] = abzeichen_fuer
 
 # 2. Beim Start einmalig die Daten laden und das Modell berechnen.
 #    Das muss nur EINMAL passieren, nicht bei jeder Anfrage - die Liga-Staerken
@@ -60,7 +65,7 @@ def zeige_startseite(fehler=None, frage=""):
 
 def zeige_ergebnis(heim, auswaerts, aus_frage=False):
     # Die eigentliche Rechnung macht model.py - app.py reicht nur durch.
-    # Beide Wege (Dropdowns und Frage) landen hier und liefern deshalb fuer
+    # Beide Wege (Teamauswahl und Frage) landen hier und liefern deshalb fuer
     # dasselbe Spiel dieselben Zahlen.
     ergebnis = model.vorhersage(modell, heim, auswaerts)
 
@@ -88,7 +93,7 @@ def startseite():
 @app.route("/vorhersage", methods=["POST"])
 def zeige_vorhersage():
     # Die zwei gewaehlten Teams aus dem Formular lesen. Die Schluessel "heim"
-    # und "auswaerts" sind genau die name="..."-Attribute der <select>-Felder.
+    # und "auswaerts" sind genau die name="..."-Attribute der Radio-Buttons.
     # .get() statt [...]: Fehlt ein Feld, kommt None zurueck, statt dass Flask
     # die Anfrage mit einer technischen Fehlerseite abbricht.
     heim = request.form.get("heim")
@@ -97,7 +102,7 @@ def zeige_vorhersage():
     # Validierung in drei Schritten, jeder mit eigener Meldung, damit man weiss,
     # was man aendern muss:
     #   1. Beide Felder muessen ausgefuellt sein (None oder leerer Text = fehlt).
-    #   2. Beide Teams muessen in der Teamliste stehen. Ueber die Dropdowns geht
+    #   2. Beide Teams muessen in der Teamliste stehen. Ueber die Auswahl geht
     #      zwar nichts anderes, aber ein Formular laesst sich auch ohne unsere
     #      Seite abschicken. Ein unbekannter Name wuerde im Modell zu einem
     #      Absturz fuehren.

@@ -9,6 +9,13 @@ Es ist mein erstes eigenständiges Python-Projekt. Mir ging es vor allem
 darum, jeden Teil selbst zu verstehen, statt eine fertige Bibliothek
 aufzurufen.
 
+| Startseite | Ergebnisseite |
+|---|---|
+| ![Startseite mit der Auswahl von Heim- und Auswärtsteam](bilder/startseite.png) | ![Ergebnisseite mit der Vorhersage für Arsenal gegen Aston Villa](bilder/ergebnis.png) |
+
+Die Bilder zeigen die App ohne das [optionale Fragefeld](#fragen-in-eigenen-worten-optional),
+Datenstand 30.12.2026.
+
 ## Funktionsweise
 
 Aus den Toren der Vorsaison und der bisherigen Spiele der laufenden Saison
@@ -52,6 +59,7 @@ logistische Regression besser wäre, habe ich
 |---|---|
 | `app.py` | Flask-Server mit den beiden Seiten |
 | `app_modell.py` | baut das Modell für die laufende Saison |
+| `abzeichen.py` | Abzeichen oder Wappen neben den Teamnamen |
 | `model.py` | Stärken, Aufsteiger-Mischung und Poisson-Vorhersage |
 | `daten.py` | liest die CSV-Dateien ein und bereitet sie auf |
 | `kennzahlen.py` | Accuracy, Log-Loss und Brier-Score |
@@ -62,6 +70,8 @@ logistische Regression besser wäre, habe ich
 | `llm.py` | erkennt aus einer Frage die beiden Teams (optional) |
 | `pruefe_fragen.py` | misst, wie oft die Teams richtig erkannt werden |
 | `tests/` | automatische Tests |
+| `.github/workflows/tests.yml` | startet die Tests bei jedem Push auf GitHub |
+| `bilder/` | Screenshots für dieses README |
 
 Das Modell weiß nichts von Flask und lässt sich allein testen. App und Backtests
 rechnen mit denselben Funktionen aus `model.py` und `daten.py`. Die App benutzt
@@ -106,6 +116,15 @@ ein Spiel in den Daten haben.
 Der Debug-Modus ist normalerweise aus. Für die Entwicklung:
 `FLASK_DEBUG=1 python3 app.py`
 
+## Abzeichen und Wappen
+
+Neben jedem Team steht ein selbst gestaltetes Abzeichen mit Kürzel und
+Vereinsfarben. Die echten Wappen sind geschützte Marken der Vereine und deshalb
+nicht im Repo. Wer eigene Dateien hat, kann den Ordner `static/wappen/`
+anlegen und sie dort ablegen, benannt nach dem Kürzel und genau so geschrieben
+(zum Beispiel `ARS.png` oder `ARS.svg`). Git ignoriert den Ordner. Fehlt eine
+Datei, erscheint das Abzeichen.
+
 ## Fragen in eigenen Worten (optional)
 
 Statt zwei Teams auszuwählen, kann man auch eine Frage stellen, zum Beispiel
@@ -145,6 +164,8 @@ Die Tests rechnen kleine, von Hand nachrechenbare Beispiele durch und
 kontrollieren unter anderem, dass kein Backtest Spiele aus der Zukunft benutzt.
 Sie laden nichts herunter, fragen kein LLM und ändern nichts in `data/` oder
 `results/`.
+
+Bei jedem Push führt GitHub Actions dieselben Tests automatisch aus.
 
 ## Bekannte Eigenschaft
 
