@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 376" width="640" height="376" role="img" aria-label="Besser als die Basislinie, hinter dem Buchmacher" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<rect width="640" height="376" rx="8" fill="#f7f6f3"/>
+<text x="24.0" y="38.0" font-size="20" fill="#1f2328" text-anchor="start" font-weight="600">Besser als die Basislinie, hinter dem Buchmacher</text>
+<text x="24.0" y="60.0" font-size="13" fill="#6b7177" text-anchor="start" font-weight="400">Fehler der Vorhersagen pro Saison. Basislinie = immer die üblichen Häufigkeiten.</text>
+<circle cx="30.0" cy="88.0" r="6" fill="#2f7d4f" stroke="#f7f6f3" stroke-width="2"/>
+<text x="42.0" y="92.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="400">Mein Modell</text>
+<circle cx="160.0" cy="88.0" r="6" fill="#3b5bb5" stroke="#f7f6f3" stroke-width="2"/>
+<text x="172.0" y="92.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="400">Buchmacher</text>
+<circle cx="290.0" cy="88.0" r="6" fill="#6b7177" stroke="#f7f6f3" stroke-width="2"/>
+<text x="302.0" y="92.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="400">Basislinie</text>
+<line x1="110.0" y1="112.0" x2="110.0" y2="282.0" stroke="#dcdcd6" stroke-width="1"/>
+<text x="110.0" y="302.0" font-size="13" fill="#6b7177" text-anchor="middle" font-weight="400">0,90</text>
+<line x1="235.0" y1="112.0" x2="235.0" y2="282.0" stroke="#dcdcd6" stroke-width="1"/>
+<text x="235.0" y="302.0" font-size="13" fill="#6b7177" text-anchor="middle" font-weight="400">0,95</text>
+<line x1="360.0" y1="112.0" x2="360.0" y2="282.0" stroke="#dcdcd6" stroke-width="1"/>
+<text x="360.0" y="302.0" font-size="13" fill="#6b7177" text-anchor="middle" font-weight="400">1,00</text>
+<line x1="485.0" y1="112.0" x2="485.0" y2="282.0" stroke="#dcdcd6" stroke-width="1"/>
+<text x="485.0" y="302.0" font-size="13" fill="#6b7177" text-anchor="middle" font-weight="400">1,05</text>
+<line x1="610.0" y1="112.0" x2="610.0" y2="282.0" stroke="#dcdcd6" stroke-width="1"/>
+<text x="610.0" y="302.0" font-size="13" fill="#6b7177" text-anchor="middle" font-weight="400">1,10</text>
+<text x="24.0" y="143.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">2023/24</text>
+<text x="24.0" y="159.0" font-size="12" fill="#6b7177" text-anchor="start" font-weight="400">380 Spiele</text>
+<line x1="131.3" y1="142.0" x2="496.7" y2="142.0" stroke="#dcdcd6" stroke-width="3"/>
+<circle cx="212.7" cy="142.0" r="6" fill="#2f7d4f" stroke="#f7f6f3" stroke-width="2"/>
+<circle cx="131.3" cy="142.0" r="6" fill="#3b5bb5" stroke="#f7f6f3" stroke-width="2"/>
+<circle cx="496.7" cy="142.0" r="6" fill="#6b7177" stroke="#f7f6f3" stroke-width="2"/>
+<text x="24.0" y="199.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">2024/25</text>
+<text x="24.0" y="215.0" font-size="12" fill="#6b7177" text-anchor="start" font-weight="400">380 Spiele</text>
+<line x1="285.8" y1="198.0" x2="565.5" y2="198.0" stroke="#dcdcd6" stroke-width="3"/>
+<circle cx="296.5" cy="198.0" r="6" fill="#2f7d4f" stroke="#f7f6f3" stroke-width="2"/>
+<circle cx="285.8" cy="198.0" r="6" fill="#3b5bb5" stroke="#f7f6f3" stroke-width="2"/>
+<circle cx="565.5" cy="198.0" r="6" fill="#6b7177" stroke="#f7f6f3" stroke-width="2"/>
+<text x="24.0" y="255.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">2025/26</text>
+<text x="24.0" y="271.0" font-size="12" fill="#6b7177" text-anchor="start" font-weight="400">210 Spiele</text>
+<line x1="332.0" y1="254.0" x2="540.7" y2="254.0" stroke="#dcdcd6" stroke-width="3"/>
+<circle cx="415.4" cy="254.0" r="6" fill="#2f7d4f" stroke="#f7f6f3" stroke-width="2"/>
+<circle cx="332.0" cy="254.0" r="6" fill="#3b5bb5" stroke="#f7f6f3" stroke-width="2"/>
+<circle cx="540.7" cy="254.0" r="6" fill="#6b7177" stroke="#f7f6f3" stroke-width="2"/>
+<text x="360.0" y="326.0" font-size="13" fill="#6b7177" text-anchor="middle" font-weight="400">Log-Loss (weiter links ist besser)</text>
+<text x="24.0" y="360.0" font-size="12" fill="#6b7177" text-anchor="start" font-weight="400">Mein Modell: Poisson, Fenster A. 970 Testspiele aus 2023/24 bis 2025/26.</text>
+</svg>
