@@ -41,6 +41,7 @@ from backtest_saisons import (
 )
 from daten import lade_saisons, saison_name
 from kennzahlen import AUSGAENGE, differenz_mit_unsicherheit
+from lade_daten import ALLE_SAISONS
 
 # TESTSAISONS heisst hier VERGLEICHSSAISONS, weil der echte Test fuer dieses
 # Modell noch kommt (2026/27).
@@ -191,8 +192,6 @@ def berechne_merkmale(alle_spiele, saison):
     Zeilennummern wie alle_spiele. Beide Teile benutzen nur Spiele strikt vor dem
     Datum des jeweiligen Spiels.
     """
-    pruefe_saisons(alle_spiele)
-
     p = zeitgewichtete_vorhersagen(alle_spiele, saison, HALBWERTSZEIT)
     werte = np.hstack([poisson_merkmale(p), form_merkmale(alle_spiele, saison)])
     # Faengt fehlende Schusszahlen und ln(0) ab. Beides soll hier auffallen und
@@ -215,7 +214,7 @@ def trainingssaisons(saison):
     Vorsaison, aus der Poisson-Staerken und Form am Saisonanfang kommen. Sie
     liefert deshalb nur Vorgeschichte fuer 2022/23.
     """
-    return BACKTEST_SAISONS[1:BACKTEST_SAISONS.index(saison)]
+    return ALLE_SAISONS[1:ALLE_SAISONS.index(saison)]
 
 
 def trainiere_regression(alle_spiele, merkmale, saison, gruppe, alpha):
@@ -268,6 +267,8 @@ def waehle_kombination(alle_spiele):
 
     Gibt (gruppe, alpha) und ein Dictionary mit allen Ergebnissen zurueck.
     """
+    pruefe_saisons(alle_spiele)
+
     bis_auswahl = BACKTEST_SAISONS[:BACKTEST_SAISONS.index(VALIDIERUNGSSAISON) + 1]
     sichtbar = alle_spiele[alle_spiele["saison"].isin(bis_auswahl)]
     assert not sichtbar["saison"].isin(VERGLEICHSSAISONS).any(), "Vergleichssaison in der Auswahl!"

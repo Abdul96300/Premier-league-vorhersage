@@ -250,3 +250,11 @@ def test_saison_2026_27_wird_abgelehnt():
     spiele = pd.DataFrame({"saison": ["2526", "2627"]})
     with pytest.raises(AssertionError):
         ml_modell.pruefe_saisons(spiele)
+
+
+def test_unberuehrte_saison_bleibt_gesperrt_wenn_sie_im_backtest_steht(monkeypatch):
+    # Das ist im Sommer 2027 leicht passiert: 2026/27 wird als Backtest-Saison eingetragen.
+    monkeypatch.setattr(ml_modell, "BACKTEST_SAISONS", ml_modell.BACKTEST_SAISONS + ["2627"])
+    spiele = pd.DataFrame({"saison": ["2526", "2627"]})
+    with pytest.raises(AssertionError, match="unberuehrte Testsaison"):
+        ml_modell.pruefe_saisons(spiele)

@@ -58,6 +58,7 @@ logistische Regression besser wäre, habe ich
 | `lade_daten.py` | lädt die Daten herunter |
 | `evaluate.py`, `backtest_saisons.py`, `zeitgewichtung.py` | die drei Backtests |
 | `ml_modell.py` | vergleicht eine logistische Regression mit dem Poisson-Modell |
+| `abschlusstest.py` | einmaliger Test auf der Saison 2026/27 nach `TESTPLAN.md` |
 | `llm.py` | erkennt aus einer Frage die beiden Teams (optional) |
 | `pruefe_fragen.py` | misst, wie oft die Teams richtig erkannt werden |
 | `tests/` | automatische Tests |
@@ -296,3 +297,13 @@ Ende einmal aus.
 
 Reproduzieren: `pip install -r requirements.txt -r requirements-dev.txt`, dann
 `python3 ml_modell.py` (Ergebnis in `results/ml_modell.md`).
+
+## Abschlusstest auf 2026/27 (steht noch aus)
+
+Die bisherigen Testsaisons habe ich beim Entwickeln mehrfach benutzt. Deshalb
+gibt es einen letzten Test auf 2026/27. Modelle, Kennzahlen und Regeln stehen
+seit dem 01.01.2027 in [TESTPLAN.md](TESTPLAN.md) fest.
+
+`python3 abschlusstest.py` ist nur ein Probelauf auf 2025/26. Der echte Test
+(`--endgueltig`) startet erst, wenn alle 380 Spiele gespielt sind, und läuft nur
+einmal. Das Ergebnis kommt hierher, egal wie es ausfällt.
