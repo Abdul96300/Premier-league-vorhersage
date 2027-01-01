@@ -239,6 +239,23 @@ th {
     font-family: "SF Mono", Menlo, Consolas, monospace;
 }
 
+/* Breite Tabellen scrollen auf schmalen Bildschirmen in sich selbst. */
+.breite-tabelle {
+    overflow-x: auto;
+}
+
+/* Sieben Spalten brauchen engere Zellen, sonst passt die Tabelle nicht in die
+   Lesebreite von 640px. */
+.breite-tabelle th,
+.breite-tabelle td {
+    padding: 6px 8px;
+}
+
+.breite-tabelle td.zahl {
+    font-size: 14px;
+    white-space: nowrap;      /* "< 0.1 %" nicht auf zwei Zeilen verteilen */
+}
+
 /* --- Zeile mit den erwarteten Toren --- */
 .erwartete-tore {
     font-family: "SF Mono", Menlo, Consolas, monospace;

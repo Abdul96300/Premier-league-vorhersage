@@ -13,6 +13,13 @@ import model
 from abzeichen import abzeichen_fuer
 from app_modell import AKTUELLE_SAISON, VORSAISON, baue_app_modell
 from daten import saison_name
+from simulation import (
+    ABSTEIGER,
+    PLAETZE_OBEN,
+    durchlaeufe_text,
+    prozent_text,
+    simuliere_laufende_saison,
+)
 
 # 1. Die Flask-Anwendung erzeugen.
 #    __name__ sagt Flask, wo es startet (in welcher Datei). Das braucht Flask
@@ -33,7 +40,11 @@ app.jinja_env.globals["abzeichen_fuer"] = abzeichen_fuer
 #    modell["staerken"] waeren hier falsch: Dort stehen auch die Absteiger.
 modell, teams, letztes_spiel = baue_app_modell()
 
-# 3. Der Hinweis zum Datenstand, der auf beiden Seiten klein angezeigt wird.
+# Auch die Saisonsimulation laeuft nur einmal beim Start. Sie dauert weniger als
+# eine Sekunde, und ihr Ergebnis aendert sich erst mit neuen Spielen.
+chancen = simuliere_laufende_saison(modell, teams)
+
+# 3. Der Hinweis zum Datenstand, der auf allen Seiten klein angezeigt wird.
 #    So sieht man sofort, ob die Vorhersage auf aktuellen Spielen beruht oder
 #    ob die Daten seit Wochen nicht neu geladen wurden.
 datenstand = (f"Datenstand: {letztes_spiel:%d.%m.%Y}, "
@@ -150,7 +161,23 @@ def beantworte_frage():
     return zeige_ergebnis(heim, auswaerts, aus_frage=True)
 
 
-# 7. Dieser Block startet den Server, wenn man "python3 app.py" aufruft.
+# 7. Vierte Route: /saison zeigt die Chancen auf Titel, Top 4 und Abstieg. Sie
+#    braucht keine Eingabe, deshalb reicht ein normaler Seitenaufruf (GET).
+@app.route("/saison")
+def zeige_saison():
+    return render_template(
+        "saison.html",
+        chancen=chancen,
+        saison=saison_name(AKTUELLE_SAISON),
+        durchlaeufe=durchlaeufe_text(),
+        plaetze_oben=PLAETZE_OBEN,
+        absteiger=ABSTEIGER,
+        prozent_text=prozent_text,
+        datenstand=datenstand,
+    )
+
+
+# 8. Dieser Block startet den Server, wenn man "python3 app.py" aufruft.
 #    Debug-Modus bedeutet: bei Code-Aenderungen startet der Server automatisch
 #    neu und zeigt im Browser hilfreiche Fehlermeldungen. Nur fuer Entwicklung:
 #    Ueber die Fehlerseite laesst sich Python-Code auf dem Rechner ausfuehren.

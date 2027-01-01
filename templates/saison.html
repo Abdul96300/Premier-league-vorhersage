@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<!-- saison.html = zeigt die Chancen aller Teams auf Titel, Top 4 und Abstieg. -->
+<!-- Die Zeilen kommen fertig gerechnet und sortiert aus simulation.py. -->
+{% from "abzeichen.html" import zeige_abzeichen %}
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <!-- Ohne diese Zeile rechnen Handys mit einer breiten Seite und zeigen alles winzig. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Saisonsimulation {{ saison }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="inhalt">
+        <h1>Wie geht die Saison {{ saison }} aus?</h1>
+
+        <p>
+            Das Modell hat die restlichen Spiele {{ durchlaeufe }} Mal durchgespielt,
+            ausgehend von der aktuellen Tabelle. Die Prozente zeigen den Anteil der
+            Durchläufe, in denen ein Team Meister wurde, unter die ersten
+            {{ plaetze_oben }} kam oder als eines der letzten {{ absteiger }} abstieg.
+        </p>
+
+        <!-- Die Tabelle ist breiter als ein Handy. Mit dem div laesst sich nur sie -->
+        <!-- zur Seite schieben und nicht die ganze Seite. tabindex macht das auch -->
+        <!-- per Tastatur moeglich. -->
+        <div class="breite-tabelle" tabindex="0" role="region" aria-label="Chancen aller Teams">
+            <table>
+                <tr>
+                    <th scope="col">Team</th>
+                    <th scope="col" class="zahl">Spiele</th>
+                    <th scope="col" class="zahl">Punkte jetzt</th>
+                    <th scope="col" class="zahl">Punkte am Ende</th>
+                    <th scope="col" class="zahl">Meister</th>
+                    <th scope="col" class="zahl">Top {{ plaetze_oben }}</th>
+                    <th scope="col" class="zahl">Abstieg</th>
+                </tr>
+                {% for zeile in chancen %}
+                    <tr>
+                        <td class="zusammen">{{ zeige_abzeichen(zeile.team) }} {{ zeile.team }}</td>
+                        <td class="zahl">{{ zeile.spiele }}</td>
+                        <td class="zahl">{{ zeile.punkte }}</td>
+                        <td class="zahl">{{ zeile.punkte_am_ende | round(1) }}</td>
+                        <!-- Die Farbe wird mit der Chance kraeftiger. So sieht man auf -->
+                        <!-- einen Blick, wo es noch spannend ist. Die Zahl steht immer -->
+                        <!-- dabei, niemand muss die Farbe deuten. -->
+                        {% for p, farbe in [(zeile.p_titel, "47, 125, 79"), (zeile.p_oben, "47, 125, 79"), (zeile.p_abstieg, "164, 38, 44")] %}
+                            <td class="zahl" style="background-color: rgba({{ farbe }}, {{ (p * 0.35) | round(3) }})">{{ prozent_text(p) }}</td>
+                        {% endfor %}
+                    </tr>
+                {% endfor %}
+            </table>
+        </div>
+
+        <p class="hinweis">
+            „Punkte am Ende“ ist der Durchschnitt aller Durchläufe. Die Teamstärken
+            bleiben in der Simulation bis zum Saisonende gleich: Verletzungen,
+            Transfers und Formschwankungen fehlen. Die Chancen wirken deshalb eher zu
+            sicher. Punktabzüge stehen nicht in den Daten und fehlen ebenfalls. Bei
+            gleichen Punkten, gleicher Tordifferenz und gleich vielen Toren wird gelost.
+        </p>
+
+        <p><a href="/">&larr; Einzelnes Spiel vorhersagen</a></p>
+
+        <!-- Kleiner Hinweis, bis zu welchem Spiel die Daten reichen. -->
+        <p class="datenstand">{{ datenstand }}</p>
+    </div>
+</body>
+</html>

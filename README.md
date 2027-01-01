@@ -43,6 +43,18 @@ logistische Regression besser wäre, habe ich
 - **Tore beider Teams sind unabhängig:** Wie viele Tore ein Team schießt,
   beeinflusst im Modell nicht, wie viele das andere schießt.
 
+## Saisonsimulation
+
+Die Seite `/saison` zeigt für jedes Team die Chance auf Titel, Top 4 und
+Abstieg. Dafür spielt `simulation.py` alle restlichen Spiele der Saison 10.000
+Mal mit dem Modell der App durch, ausgehend von der aktuellen Tabelle. Die
+Stärken bleiben dabei bis zum Saisonende gleich, Verletzungen und Transfers
+fehlen also. Die Chancen wirken deshalb eher zu sicher.
+
+Die Tabelle steht auch in
+[results/simulation.md](results/simulation.md). Nach neuen Spieldaten erzeugt
+`python3 simulation.py` sie neu.
+
 ## Tech-Stack
 
 - **Python 3**
@@ -57,8 +69,9 @@ logistische Regression besser wäre, habe ich
 
 | Datei | Aufgabe |
 |---|---|
-| `app.py` | Flask-Server mit den beiden Seiten |
+| `app.py` | Flask-Server mit allen Seiten |
 | `app_modell.py` | baut das Modell für die laufende Saison |
+| `simulation.py` | spielt den Rest der Saison 10.000 Mal durch |
 | `abzeichen.py` | Abzeichen oder Wappen neben den Teamnamen |
 | `model.py` | Stärken, Aufsteiger-Mischung und Poisson-Vorhersage |
 | `daten.py` | liest die CSV-Dateien ein und bereitet sie auf |
