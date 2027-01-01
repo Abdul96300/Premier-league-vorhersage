@@ -78,13 +78,14 @@ Die Tabelle steht auch in
 | `kennzahlen.py` | Accuracy, Log-Loss und Brier-Score |
 | `lade_daten.py` | lädt die Daten herunter |
 | `evaluate.py`, `backtest_saisons.py`, `zeitgewichtung.py` | die drei Backtests |
+| `grafiken.py` | zeichnet die Bilder zu den Backtest-Ergebnissen |
 | `ml_modell.py` | vergleicht eine logistische Regression mit dem Poisson-Modell |
 | `abschlusstest.py` | einmaliger Test auf der Saison 2026/27 nach `TESTPLAN.md` |
 | `llm.py` | erkennt aus einer Frage die beiden Teams (optional) |
 | `pruefe_fragen.py` | misst, wie oft die Teams richtig erkannt werden |
 | `tests/` | automatische Tests |
 | `.github/workflows/tests.yml` | startet die Tests bei jedem Push auf GitHub |
-| `bilder/` | Screenshots für dieses README |
+| `bilder/` | Screenshots und Grafiken für dieses README |
 
 Das Modell weiß nichts von Flask und lässt sich allein testen. App und Backtests
 rechnen mit denselben Funktionen aus `model.py` und `daten.py`. Die App benutzt
@@ -186,6 +187,42 @@ Die Wahrscheinlichkeiten summieren sich auf etwa 99 bis 100 Prozent, nicht
 auf exakt 100. Sehr hohe Ergebnisse mit mehr als 10 Toren pro Team werden
 abgeschnitten. Bei `max_tore=10` ist die Abweichung vernachlässigbar.
 
+
+## Die Ergebnisse in vier Bildern
+
+Alle Bilder zeigen den [Backtest über mehrere Saisons](#backtest-über-mehrere-saisons)
+mit 970 Spielen aus 2023/24 bis 2025/26. Die laufende Saison ist bewusst nicht
+dabei, sie wird erst [am Ende einmal ausgewertet](#abschlusstest-auf-202627-steht-noch-aus).
+„Mein Modell“ ist das Poisson-Modell der App, im Backtest „Fenster A“ genannt. Die
+Basislinie sagt für jedes Spiel nur voraus, wie oft Heimsieg, Remis und
+Auswärtssieg bisher vorkamen.
+
+![Log-Loss pro Saison: Mein Modell liegt in allen drei Saisons zwischen Buchmacher und Basislinie](bilder/grafik_vergleich.svg)
+
+Der Log-Loss misst, wie weit die Prozentzahlen danebenliegen. Kleiner ist besser.
+2024/25 war der Abstand zum Buchmacher sehr klein, über alle drei Saisons liegt er
+messbar vorne. 2025/26 zählen nur 210 Spiele, weil für die anderen die
+Pinnacle-Quoten fehlen.
+
+![Kalibrierung: Die vorhergesagten Wahrscheinlichkeiten liegen nah an den echten Häufigkeiten](bilder/grafik_kalibrierung.svg)
+
+Gibt das Modell einem Ausgang zum Beispiel 30 bis 40 %, tritt er in etwa 35 % der
+Fälle ein. Zwischen 60 und 80 % ist es etwas zu optimistisch, allerdings mit
+großer Unsicherheit. Heimsieg, Remis und Auswärtssieg sind hier zusammengefasst, und
+die Striche sind nur eine grobe Faustregel.
+
+![Trefferquote im Verlauf: am Ende Buchmacher 55,6 %, mein Modell 53,2 %, Basislinie 43,8 %](bilder/grafik_verlauf.svg)
+
+Am Anfang springt die Linie, weil erst wenige Spiele zählen. Pro Saison einzeln
+waren es 55,0 %, 53,2 % und 50,0 %, die Trefferquote ist also gesunken.
+
+![Erkannte Ausgänge: 322 von 425 Heimsiegen, 0 von 230 Remis, 194 von 315 Auswärtssiegen](bilder/grafik_ausgaenge.svg)
+
+Ein Remis kam in 24 % der Spiele vor, war aber nie der wahrscheinlichste Ausgang.
+Das liegt nicht nur an meinem Modell, beim Buchmacher ist es genauso. Die Chance auf
+ein Remis steckt trotzdem in den Prozentzahlen.
+
+Reproduzieren: `python3 grafiken.py`.
 
 ## Wie gut ist das Modell? (Backtest)
 
