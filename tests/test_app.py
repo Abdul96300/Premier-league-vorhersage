@@ -57,6 +57,39 @@ def test_gueltige_vorhersage():
     assert f"Auswärtssieg ({AUSWAERTS})" in antwort.text
 
 
+@pytest.mark.parametrize("p_heim, p_remis, p_auswaerts, tipp", [
+    (0.5, 0.3, 0.2, ("Heimsieg", 0.5)),
+    (0.3, 0.4, 0.3, ("Unentschieden", 0.4)),
+    (0.2, 0.3, 0.5, ("Auswärtssieg", 0.5)),
+])
+def test_tipp_ist_der_wahrscheinlichste_ausgang(p_heim, p_remis, p_auswaerts, tipp):
+    ergebnis = {"p_heimsieg": p_heim, "p_remis": p_remis, "p_auswaertssieg": p_auswaerts}
+    assert app.waehle_tipp(ergebnis) == tipp
+
+
+# Erfundene Vorhersagen statt echter Teams: Mit neuen Spielen aendern sich die
+# Zahlen, und der Test wuerde irgendwann ohne Fehler im Code rot.
+@pytest.mark.parametrize("p_heim, p_remis, erstes, tipp, mit_erklaerung", [
+    (0.444, 0.256, (1, 1, 0.12), "Tipp: Heimsieg (44.4 %)", True),
+    (0.300, 0.256, (1, 1, 0.12), "Tipp: Auswärtssieg (44.4 %)", True),
+    (0.362, 0.340, (0, 0, 0.18), "Tipp: Heimsieg (36.2 %)", True),
+    (0.651, 0.207, (1, 0, 0.12), "Tipp: Heimsieg (65.1 %)", False),
+    (0.300, 0.400, (0, 0, 0.30), "Tipp: Unentschieden (40.0 %)", False),
+])
+def test_ergebnisseite_zeigt_tipp_und_erklaerung(monkeypatch, p_heim, p_remis, erstes,
+                                                 tipp, mit_erklaerung):
+    vorhersage = {
+        "erwartete_heimtore": 1.5, "erwartete_auswaertstore": 1.2,
+        "p_heimsieg": p_heim, "p_remis": p_remis, "p_auswaertssieg": 1 - p_heim - p_remis,
+        # Das 2:2 auf Platz 2 darf die Erklaerung nicht ausloesen.
+        "top_ergebnisse": [erstes, (2, 2, 0.05)],
+    }
+    monkeypatch.setattr(app.model, "vorhersage", lambda *_: vorhersage)
+    seite = sende(heim=HEIM, auswaerts=AUSWAERTS).text
+    assert tipp in seite
+    assert (f"Warum steht {erstes[0]} : {erstes[1]} oben" in seite) == mit_erklaerung
+
+
 def test_gleiches_team():
     assert "zwei verschiedene Teams" in sende(heim=HEIM, auswaerts=HEIM).text
 
@@ -90,9 +123,9 @@ def stelle(frage):
     return app.app.test_client().post("/frage", data={"frage": frage})
 
 
-def ab_den_toren(antwort):
+def ab_dem_tipp(antwort):
     """Der Teil der Ergebnisseite mit den Zahlen, ohne die Zeile "Verstanden als"."""
-    return antwort.text.split('<p class="erwartete-tore">')[1]
+    return antwort.text.split('<p class="tipp">')[1]
 
 
 def test_ohne_key_kein_fragefeld():
@@ -127,8 +160,8 @@ def test_frage_liefert_dieselben_zahlen_wie_die_auswahl(monkeypatch, heim, auswa
     assert f"Verstanden als: {heim} (Heim) gegen {auswaerts} (Auswärts)" in antwort.text
 
     auswahl = sende(heim=heim, auswaerts=auswaerts)
-    assert ab_den_toren(antwort) == ab_den_toren(auswahl)
-    assert ab_den_toren(antwort) != ab_den_toren(sende(heim=auswaerts, auswaerts=heim))
+    assert ab_dem_tipp(antwort) == ab_dem_tipp(auswahl)
+    assert ab_dem_tipp(antwort) != ab_dem_tipp(sende(heim=auswaerts, auswaerts=heim))
     assert "Verstanden als" not in auswahl.text
 
 

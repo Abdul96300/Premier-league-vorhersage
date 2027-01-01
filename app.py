@@ -74,11 +74,24 @@ def zeige_startseite(fehler=None, frage=""):
     )
 
 
+def waehle_tipp(ergebnis):
+    """Der wahrscheinlichste der drei Ausgaenge als (Name, Wahrscheinlichkeit)."""
+    # Der Tipp kommt bewusst nicht aus dem wahrscheinlichsten Ergebnis. Das ist
+    # oft 1:1, obwohl ein Sieg insgesamt wahrscheinlicher ist.
+    ausgaenge = [
+        ("Heimsieg", ergebnis["p_heimsieg"]),
+        ("Unentschieden", ergebnis["p_remis"]),
+        ("Auswärtssieg", ergebnis["p_auswaertssieg"]),
+    ]
+    return max(ausgaenge, key=lambda ausgang: ausgang[1])
+
+
 def zeige_ergebnis(heim, auswaerts, aus_frage=False):
     # Die eigentliche Rechnung macht model.py - app.py reicht nur durch.
     # Beide Wege (Teamauswahl und Frage) landen hier und liefern deshalb fuer
     # dasselbe Spiel dieselben Zahlen.
     ergebnis = model.vorhersage(modell, heim, auswaerts)
+    tipp, p_tipp = waehle_tipp(ergebnis)
 
     # Ergebnis-Template laden und alle Werte uebergeben, die es anzeigen soll.
     return render_template(
@@ -86,6 +99,8 @@ def zeige_ergebnis(heim, auswaerts, aus_frage=False):
         heim=heim,
         auswaerts=auswaerts,
         ergebnis=ergebnis,
+        tipp=tipp,
+        p_tipp=p_tipp,
         datenstand=datenstand,
         aus_frage=aus_frage,
     )

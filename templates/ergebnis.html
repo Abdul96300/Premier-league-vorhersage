@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ergebnis.html = zeigt das Resultat einer Vorhersage an. -->
-<!-- Die Werte (heim, auswaerts, ergebnis, datenstand) kommen aus zeige_ergebnis() in app.py. -->
+<!-- Die Werte (heim, auswaerts, ergebnis, tipp, ...) kommen aus zeige_ergebnis() in app.py. -->
 {% from "abzeichen.html" import zeige_abzeichen %}
 <html lang="de">
 <head>
@@ -23,6 +23,9 @@
         {% if aus_frage %}
             <p class="hinweis">Verstanden als: {{ heim }} (Heim) gegen {{ auswaerts }} (Auswärts)</p>
         {% endif %}
+
+        <!-- Der Tipp steht ganz oben, weil die meisten zuerst wissen wollen, wer gewinnt. -->
+        <p class="tipp">Tipp: {{ tipp }} ({{ (p_tipp * 100) | round(1) }} %)</p>
 
         <!-- Erwartete Tore. Das Filter |round(2) rundet auf 2 Nachkommastellen. -->
         <p class="erwartete-tore">
@@ -66,6 +69,18 @@
                 </tr>
             {% endfor %}
         </table>
+
+        <!-- Nur wenn oben ein Remis steht, der Tipp aber ein Sieg ist. Ohne den Satz -->
+        <!-- saehe das wie ein Widerspruch aus. -->
+        {% set erstes = ergebnis.top_ergebnisse[0] %}
+        {% if erstes[0] == erstes[1] and tipp != "Unentschieden" %}
+            <p class="hinweis">
+                Warum steht {{ erstes[0] }} : {{ erstes[1] }} oben, obwohl der Tipp {{ tipp }} ist?
+                Ein Sieg verteilt sich auf viele mögliche Ergebnisse, ein Unentschieden
+                nur auf wenige. Einzeln ist {{ erstes[0] }} : {{ erstes[1] }} am wahrscheinlichsten,
+                zusammengezählt liegt der {{ tipp }} vorn.
+            </p>
+        {% endif %}
 
         <!-- Link zurueck zur Startseite, um ein neues Spiel zu waehlen. -->
         <p><a href="/">&larr; Neue Vorhersage</a></p>
