@@ -37,7 +37,8 @@ logistische Regression besser wäre, habe ich
 ### Modellannahmen
 
 - **Keine Korrektur für die Gegnerstärke:** Ein Tor gegen den Tabellenletzten
-  zählt genauso viel wie eines gegen den Meister.
+  zählt genauso viel wie eines gegen den Meister. Ob eine Korrektur hilft, habe
+  ich [getestet](#zählt-ein-tor-gegen-starke-gegner-mehr).
 - **Eine gemeinsame Stärke für Heim und Auswärts:** Der Heimvorteil steckt nur
   im Liga-Durchschnitt und ist damit für alle Teams gleich groß.
 - **Tore beider Teams sind unabhängig:** Wie viele Tore ein Team schießt,
@@ -61,7 +62,7 @@ Die Tabelle steht auch in
 - **Flask** für Server und Routing
 - **pandas** und **numpy** für die Daten
 - **requests** und **python-dotenv** für die optionale Anfrage an KI:connect.nrw
-- **scikit-learn** nur für einen Modellvergleich, die App braucht es nicht
+- **scikit-learn** nur für zwei Modellvergleiche, die App braucht es nicht
 - **Jinja-Templates** mit handgeschriebenem CSS, ohne Tailwind oder Bootstrap
 - **pytest** für die Tests
 
@@ -80,6 +81,7 @@ Die Tabelle steht auch in
 | `evaluate.py`, `backtest_saisons.py`, `zeitgewichtung.py` | die drei Backtests |
 | `grafiken.py` | zeichnet die Bilder zu den Backtest-Ergebnissen |
 | `ml_modell.py` | vergleicht eine logistische Regression mit dem Poisson-Modell |
+| `gegnerstaerke.py` | testet ein Poisson-Modell, das die Gegnerstärke berücksichtigt |
 | `abschlusstest.py` | einmaliger Test auf der Saison 2026/27 nach `TESTPLAN.md` |
 | `llm.py` | erkennt aus einer Frage die beiden Teams (optional) |
 | `pruefe_fragen.py` | misst, wie oft die Teams richtig erkannt werden |
@@ -100,8 +102,8 @@ ein API-Key ist nicht nötig.
 - **App:** Vorsaison 2025/26 und laufende Saison 2026/27. Den Datenstand zeigt
   die App unten auf der Seite an.
 - **Erster Backtest (`evaluate.py`):** weiterhin die Saison 2023/24.
-- **Backtest über mehrere Saisons, Zeitgewichtung und scikit-learn:** 2021/22
-  bis 2025/26.
+- **Backtest über mehrere Saisons, Zeitgewichtung, logistische Regression und
+  Gegnerstärke:** 2021/22 bis 2025/26.
 
 ## Lokal starten
 
@@ -368,6 +370,49 @@ Ende einmal aus.
 
 Reproduzieren: `pip install -r requirements.txt -r requirements-dev.txt`, dann
 `python3 ml_modell.py` (Ergebnis in `results/ml_modell.md`).
+
+## Zählt ein Tor gegen starke Gegner mehr?
+
+In meinem Modell zählt ein Tor gegen jeden Gegner gleich viel. Mit
+`gegnerstaerke.py` teste ich eine Variante, die das korrigiert: Ein
+`PoissonRegressor` aus scikit-learn schätzt Angriff und Abwehr aller Teams
+gemeinsam. Wer seine Tore gegen starke Abwehrreihen schießt, bekommt dadurch einen
+höheren Angriffswert. Trainingsspiele, Zeitgewichtung (H = 540) und
+Aufsteiger-Mischung sind dieselben wie beim zeitgewichteten Modell. Die
+Regularisierung habe ich nur auf 2023/24 ausgewählt, aus fünf vorab festgelegten
+Werten (gewählt: alpha = 0,001), und danach einmal auf 2024/25 und 2025/26
+verglichen.
+
+| Modell (590 Spiele) | Accuracy | Log-Loss | Brier-Score |
+|---|---:|---:|---:|
+| Basislinie | 42,4 % | 1,079 | 0,653 |
+| Poisson, Fenster A | 52,0 % | 0,992 | 0,594 |
+| Poisson, zeitgewichtet (H = 540) | 51,2 % | 0,991 | 0,593 |
+| Poisson, gemeinsam geschätzt | 51,4 % | 0,991 | 0,592 |
+| Buchmacher (Pinnacle) | 53,4 % | 0,977 | 0,583 |
+
+**Ergebnis:** Die Korrektur macht die Vorhersagen nicht messbar besser. Der
+Unterschied im Log-Loss zum zeitgewichteten Modell beträgt −0,0002 ± 0,0022, zu
+Fenster A −0,0005 ± 0,0097. Hinter Pinnacle liegt auch diese Variante messbar
+zurück (+0,0141 ± 0,0129). Die Bereiche sind ± 1,96 Standardfehler, eine grobe
+Faustregel und kein formaler Test.
+
+Gegenüber dem zeitgewichteten Modell ändert sich die Chance auf einen Heimsieg im
+Mittel nur um 0,9 Prozentpunkte. Das liegt vermutlich am Spielplan: In einer ganzen
+Saison spielt jedes Team zweimal gegen jedes andere, und im Training stecken immer
+mehrere ganze Saisons. Über so viele Spiele sind die Gegner für alle fast gleich
+stark, und es gibt wenig zu korrigieren.
+
+**Einschränkungen:** 2024/25 und 2025/26 kannte ich schon aus den früheren
+Backtests. Auch bei der Auswahl auf 2023/24 war die Variante nicht besser (0,9284
+gegen 0,9275). Gewählt wurde außerdem der kleinste getestete Wert, also die schwächste
+Regularisierung. Die Werte habe ich danach nicht mehr erweitert. Die App bleibt
+beim bisherigen Modell, und im Abschlusstest auf 2026/27 tritt diese Variante nicht
+an, weil sie erst nach dem Testplan entstanden ist. Ein sauberer Test bräuchte die
+Saison 2027/28.
+
+Reproduzieren: `pip install -r requirements.txt -r requirements-dev.txt`, dann
+`python3 gegnerstaerke.py` (Ergebnis in `results/gegnerstaerke.md`).
 
 ## Abschlusstest auf 2026/27 (steht noch aus)
 

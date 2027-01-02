@@ -1,4 +1,4 @@
-# Nur fuer die Tests und den Modellvergleich in ml_modell.py noetig, nicht fuer
-# die App.
+# Nur fuer die Tests und die Modellvergleiche in ml_modell.py und
+# gegnerstaerke.py noetig, nicht fuer die App.
 pytest==9.2.0
 scikit-learn==1.10.0
