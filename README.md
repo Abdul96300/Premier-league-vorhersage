@@ -36,6 +36,8 @@ logistische Regression besser wäre, habe ich
 
 ### Modellannahmen
 
+- **Nur Tore:** Schüsse aufs Tor fließen nicht in die Stärken ein. Ob sie helfen,
+  habe ich [getestet](#helfen-schüsse-aufs-tor).
 - **Keine Korrektur für die Gegnerstärke:** Ein Tor gegen den Tabellenletzten
   zählt genauso viel wie eines gegen den Meister. Ob eine Korrektur hilft, habe
   ich [getestet](#zählt-ein-tor-gegen-starke-gegner-mehr).
@@ -62,7 +64,7 @@ Die Tabelle steht auch in
 - **Flask** für Server und Routing
 - **pandas** und **numpy** für die Daten
 - **requests** und **python-dotenv** für die optionale Anfrage an KI:connect.nrw
-- **scikit-learn** nur für zwei Modellvergleiche, die App braucht es nicht
+- **scikit-learn** nur für Modellvergleiche, die App braucht es nicht
 - **Jinja-Templates** mit handgeschriebenem CSS, ohne Tailwind oder Bootstrap
 - **pytest** für die Tests
 
@@ -82,6 +84,7 @@ Die Tabelle steht auch in
 | `grafiken.py` | zeichnet die Bilder zu den Backtest-Ergebnissen |
 | `ml_modell.py` | vergleicht eine logistische Regression mit dem Poisson-Modell |
 | `gegnerstaerke.py` | testet ein Poisson-Modell, das die Gegnerstärke berücksichtigt |
+| `schuesse.py` | testet Stärken aus Toren und Schüssen aufs Tor |
 | `abschlusstest.py` | einmaliger Test auf der Saison 2026/27 nach `TESTPLAN.md` |
 | `llm.py` | erkennt aus einer Frage die beiden Teams (optional) |
 | `pruefe_fragen.py` | misst, wie oft die Teams richtig erkannt werden |
@@ -102,8 +105,8 @@ ein API-Key ist nicht nötig.
 - **App:** Vorsaison 2025/26 und laufende Saison 2026/27. Den Datenstand zeigt
   die App unten auf der Seite an.
 - **Erster Backtest (`evaluate.py`):** weiterhin die Saison 2023/24.
-- **Backtest über mehrere Saisons, Zeitgewichtung, logistische Regression und
-  Gegnerstärke:** 2021/22 bis 2025/26.
+- **Backtest über mehrere Saisons, Zeitgewichtung, logistische Regression,
+  Gegnerstärke und Schüsse aufs Tor:** 2021/22 bis 2025/26.
 
 ## Lokal starten
 
@@ -413,6 +416,52 @@ Saison 2027/28.
 
 Reproduzieren: `pip install -r requirements.txt -r requirements-dev.txt`, dann
 `python3 gegnerstaerke.py` (Ergebnis in `results/gegnerstaerke.md`).
+
+## Helfen Schüsse aufs Tor?
+
+Mein Modell kennt nur Tore, und die sind selten und stark vom Zufall geprägt.
+Schüsse aufs Tor gibt es rund dreimal so oft. Mit `schuesse.py` teste ich deshalb
+eine Variante, die jede Stärke zweimal berechnet, einmal aus Toren und einmal mit
+derselben Formel aus Schüssen aufs Tor, und beide mischt:
+`(1 − Anteil) · Stärke aus Toren + Anteil · Stärke aus Schüssen`.
+Trainingsspiele, Zeitgewichtung (H = 540) und Aufsteiger-Mischung sind dieselben wie
+beim zeitgewichteten Modell. Den Anteil habe ich nur auf 2023/24 ausgewählt, aus
+vier vorab festgelegten Werten von 25 bis 100 % (gewählt: 25 %), und danach einmal
+auf 2024/25 und 2025/26 verglichen.
+
+| Modell (590 Spiele) | Accuracy | Log-Loss | Brier-Score |
+|---|---:|---:|---:|
+| Basislinie | 42,4 % | 1,079 | 0,653 |
+| Poisson, Fenster A | 52,0 % | 0,992 | 0,594 |
+| Poisson, zeitgewichtet (H = 540) | 51,2 % | 0,991 | 0,593 |
+| Poisson, mit Schüssen aufs Tor | 51,9 % | 0,991 | 0,592 |
+| Buchmacher (Pinnacle) | 53,4 % | 0,977 | 0,583 |
+
+**Ergebnis:** Die Schüsse machen die Vorhersagen nicht messbar besser. Der
+Unterschied im Log-Loss zum zeitgewichteten Modell beträgt −0,0003 ± 0,0030, zu
+Fenster A −0,0006 ± 0,0101. Die Basislinie schlägt auch diese Variante deutlich
+(−0,0878 ± 0,0302), hinter Pinnacle liegt sie messbar zurück (+0,0140 ± 0,0127). Die
+Bereiche sind ± 1,96 Standardfehler, eine grobe Faustregel und kein formaler Test.
+
+Gegenüber dem zeitgewichteten Modell ändert sich die Chance auf einen Heimsieg im
+Mittel nur um 1,3 Prozentpunkte. Ein Grund ist der kleine Anteil: Drei Viertel jeder
+Stärke kommen weiterhin aus Toren. Mehr Schüsse halfen bei der Auswahl aber auch
+nicht, mit 100 % war der Log-Loss am höchsten (0,9349). Vermutlich gleicht sich das
+Glück bei den Toren über mehrere Trainingssaisons schon weitgehend aus. Außerdem
+zählt ein harmloser Schuss aufs Tor hier genauso viel wie eine Großchance.
+
+**Einschränkungen:** 2024/25 und 2025/26 kannte ich schon aus den früheren
+Backtests. Nach Zeitgewichtung, logistischer Regression und Gegnerstärke ist das
+schon das vierte Experiment auf diesen Saisons, und mit jedem weiteren steigt das
+Risiko, dass eines nur durch Zufall gut aussieht. Auch bei der Auswahl auf 2023/24
+war der Vorsprung winzig (0,9264 gegen 0,9275), und gewählt wurde der kleinste
+getestete Anteil. Die Werte habe ich danach nicht mehr erweitert. Die App bleibt
+beim bisherigen Modell, und im Abschlusstest auf 2026/27 tritt diese Variante nicht
+an, weil sie erst nach dem Testplan entstanden ist. Ein sauberer Test bräuchte die
+Saison 2027/28.
+
+Reproduzieren: `pip install -r requirements.txt -r requirements-dev.txt`, dann
+`python3 schuesse.py` (Ergebnis in `results/schuesse.md`).
 
 ## Abschlusstest auf 2026/27 (steht noch aus)
 
